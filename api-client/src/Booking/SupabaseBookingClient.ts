@@ -1,0 +1,209 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { CaseStatus, CityTier, JobType, Trade } from '@fixzeo/shared';
+
+import { BookingError, type Booking, type BookingClient, type CatalogService, type HomeSummary, type LiveStatus } from './BookingTypes';
+
+export { run as runSupabaseQuery };
+
+interface ErrorLike {
+  message: string;
+  code?: string;
+}
+
+function toBookingError(error: ErrorLike): BookingError {
+  // P0001 = a rule in book_case / cancel_case said no; the message is the reason code.
+  if (error.code === 'P0001') return BookingError.fromServerMessage(error.message);
+  if (/fetch|network|timeout/i.test(error.message)) return new BookingError('network', error.message);
+  return new BookingError('unknown', error.message);
+}
+
+async function run<T>(promise: PromiseLike<{ data: T; error: ErrorLike | null }>): Promise<T> {
+  let result: { data: T; error: ErrorLike | null };
+  try {
+    result = await promise;
+  } catch (e) {
+    throw new BookingError('network', e instanceof Error ? e.message : String(e));
+  }
+  if (result.error) throw toBookingError(result.error);
+  return result.data;
+}
+
+const CASE_COLUMNS = `
+  id, trade, job_type, status, description, slot_start, slot_end, requested_now, estimate_paise, created_at,
+  home:homes(label, address_line),
+  items:case_items(service_id, quantity, unit_price_paise, service:services(name_en, name_hi))
+`;
+
+interface CaseRow {
+  id: string;
+  trade: Trade;
+  job_type: JobType;
+  status: CaseStatus;
+  description: string | null;
+  slot_start: string | null;
+  slot_end: string | null;
+  requested_now: boolean;
+  estimate_paise: number | null;
+  created_at: string;
+  home: { label: string; address_line: string } | null;
+  items: {
+    service_id: string;
+    quantity: number;
+    unit_price_paise: number;
+    service: { name_en: string; name_hi: string } | null;
+  }[];
+}
+
+function toBooking(row: CaseRow): Booking {
+  return {
+    id: row.id,
+    trade: row.trade,
+    jobType: row.job_type,
+    status: row.status,
+    description: row.description,
+    slotStart: row.slot_start,
+    slotEnd: row.slot_end,
+    requestedNow: row.requested_now,
+    estimatePaise: row.estimate_paise,
+    createdAt: row.created_at,
+    home: row.home ? { label: row.home.label, addressLine: row.home.address_line } : null,
+    items: row.items.map((i) => ({
+      serviceId: i.service_id,
+      quantity: i.quantity,
+      unitPricePaise: i.unit_price_paise,
+      name: { en: i.service?.name_en ?? '', hi: i.service?.name_hi ?? '' },
+    })),
+  };
+}
+
+export function createSupabaseBookingClient(supabase: SupabaseClient): BookingClient {
+  return {
+    async getHomes() {
+      const [homes, zones] = await Promise.all([
+        run(
+          supabase
+            .from('homes')
+            .select('id, label, address_line, landmark, pincode, zone:zones(city_tier)')
+            .order('created_at'),
+        ),
+        run(supabase.from('zones').select('city_tier').eq('is_active', true).order('created_at').limit(1)),
+      ]);
+      const launchTier = (zones?.[0]?.city_tier ?? 2) as CityTier;
+      return (homes as unknown as {
+        id: string;
+        label: string;
+        address_line: string;
+        landmark: string | null;
+        pincode: string;
+        zone: { city_tier: number } | null;
+      }[]).map<HomeSummary>((h) => ({
+        id: h.id,
+        label: h.label,
+        addressLine: h.address_line,
+        landmark: h.landmark,
+        pincode: h.pincode,
+        cityTier: (h.zone?.city_tier ?? launchTier) as CityTier,
+      }));
+    },
+
+    async getCatalog(cityTier) {
+      const rows = await run(
+        supabase
+          .from('services')
+          .select('id, code, trade, job_type, name_en, name_hi, unit_en, unit_hi, prices:rate_card!inner(price_paise)')
+          .eq('is_active', true)
+          .eq('prices.city_tier', cityTier)
+          .order('trade')
+          .order('sort_order'),
+      );
+      return (rows as unknown as {
+        id: string;
+        code: string;
+        trade: Trade;
+        job_type: JobType;
+        name_en: string;
+        name_hi: string;
+        unit_en: string | null;
+        unit_hi: string | null;
+        prices: { price_paise: number }[];
+      }[]).map<CatalogService>((s) => ({
+        id: s.id,
+        code: s.code,
+        trade: s.trade,
+        jobType: s.job_type,
+        name: { en: s.name_en, hi: s.name_hi },
+        unit: s.unit_en ? { en: s.unit_en, hi: s.unit_hi ?? s.unit_en } : null,
+        pricePaise: s.prices[0]?.price_paise ?? 0,
+      }));
+    },
+
+    async listBookings() {
+      const rows = await run(
+        supabase.from('cases').select(CASE_COLUMNS).order('created_at', { ascending: false }).limit(50),
+      );
+      return (rows as unknown as CaseRow[]).map(toBooking);
+    },
+
+    async getBooking(id) {
+      const row = await run(supabase.from('cases').select(CASE_COLUMNS).eq('id', id).maybeSingle());
+      if (!row) throw new BookingError('not_found');
+      return toBooking(row as unknown as CaseRow);
+    },
+
+    async book(b) {
+      const id = await run(
+        supabase.rpc('book_case', {
+          p_case_id: b.id,
+          p_home_id: b.homeId,
+          p_trade: b.trade,
+          p_items: b.items.map((i) => ({ service_id: i.serviceId, quantity: i.quantity })),
+          p_slot_start: b.slotStart,
+          p_description: b.description ?? null,
+        }),
+      );
+      return id as string;
+    },
+
+    async cancel(id) {
+      await run(supabase.rpc('cancel_case', { p_case_id: id }));
+    },
+
+    async liveStatus(caseId) {
+      const raw = (await run(supabase.rpc('booking_live_status', { p_case_id: caseId }))) as {
+        job_id: string;
+        status: LiveStatus['status'];
+        search_started_at: string;
+        pros_alerted: number;
+        start_code: string | null;
+        accepted_at: string | null;
+        en_route_at: string | null;
+        arrived_at: string | null;
+        started_at: string | null;
+        work_done_at: string | null;
+        pro: { name: string; level: number; jobs_done: number } | null;
+      } | null;
+      if (!raw) return null;
+      const times: LiveStatus['times'] = {};
+      if (raw.accepted_at) times.accepted = raw.accepted_at;
+      if (raw.en_route_at) times.en_route = raw.en_route_at;
+      if (raw.arrived_at) times.arrived = raw.arrived_at;
+      if (raw.started_at) times.started = raw.started_at;
+      if (raw.work_done_at) times.work_done = raw.work_done_at;
+      return {
+        jobId: raw.job_id,
+        status: raw.status,
+        searchStartedAt: raw.search_started_at,
+        prosAlerted: raw.pros_alerted,
+        startCode: raw.start_code,
+        pro: raw.pro ? { name: raw.pro.name, level: raw.pro.level, jobsDone: raw.pro.jobs_done } : null,
+        times,
+      };
+    },
+  };
+}
+
+/** Used in release builds without a backend: every call fails clearly. */
+export function createUnconfiguredBookingClient(): BookingClient {
+  const fail = () => Promise.reject(new BookingError('not_configured'));
+  return { getHomes: fail, getCatalog: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail };
+}
