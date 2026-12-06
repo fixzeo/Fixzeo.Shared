@@ -1,0 +1,51 @@
+import type { LocalText } from '@fixzeo/api-client';
+import type { Language, useTranslation } from '@fixzeo/i18n';
+import { toIstDateString, getIstHour, formatSlotHours } from '@fixzeo/shared';
+
+type TFunction = ReturnType<typeof useTranslation>['t'];
+
+export function getLocalizedText(text: LocalText, language: Language) {
+  return text[language] || text.en;
+}
+
+/** Whole days from today (IST) to an IST date string. */
+export function getDaysFromToday(date: string, now: Date = new Date()) {
+  return Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${toIstDateString(now)}T00:00:00Z`)) / 86_400_000);
+}
+
+/** "Today", "Tomorrow" or "Wed, 9 Dec" for an IST date (YYYY-MM-DD). */
+export function formatRelativeDay(date: string, t: TFunction, now: Date = new Date()) {
+  const offset = getDaysFromToday(date, now);
+  if (offset === 0) return t('book.slot.today');
+  if (offset === 1) return t('book.slot.tomorrow');
+  return formatCalendarDate(date, t);
+}
+
+/** "Wed, 9 Dec" for an IST date (YYYY-MM-DD), always as a date. */
+export function formatCalendarDate(date: string, t: TFunction) {
+  const d = new Date(`${date}T00:00:00Z`);
+  return t('dates.dayMonth', {
+    weekday: t('dates.weekdays').split(',')[d.getUTCDay()],
+    day: d.getUTCDate(),
+    month: t('dates.months').split(',')[d.getUTCMonth()],
+  });
+}
+
+/** "Tomorrow, 10 am – 12 pm" for a slot start instant. */
+export function formatSlotTime(slotStart: string, t: TFunction, now: Date = new Date()) {
+  return `${formatRelativeDay(toIstDateString(new Date(slotStart)), t, now)}, ${formatSlotHours(getIstHour(slotStart))}`;
+}
+
+/** Saved address labels are stored in English ("Home", "Office", "Other"); show them in the app language. */
+export function translateHomeLabel(label: string, t: TFunction) {
+  switch (label) {
+    case 'Home':
+      return t('onboarding.address.labelHome');
+    case 'Office':
+      return t('onboarding.address.labelOffice');
+    case 'Other':
+      return t('onboarding.address.labelOther');
+    default:
+      return label;
+  }
+}
