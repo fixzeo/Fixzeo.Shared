@@ -9,7 +9,7 @@ const toneKey: Record<Tone, keyof ColorTheme> = {
   default: 'text',
   muted: 'textMuted',
   faint: 'textFaint',
-  primary: 'primary',
+  primary: 'primaryText',
   danger: 'danger',
   success: 'success',
   onPrimary: 'onPrimary',

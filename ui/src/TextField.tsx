@@ -18,11 +18,11 @@ export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function 
 ) {
   const { colors, radius, spacing, typography, touchTarget } = useTheme();
   const [focused, setFocused] = useState(false);
-  const borderColor = error ? colors.danger : focused ? colors.primary : colors.border;
+  const borderColor = error ? colors.danger : focused ? colors.primary : colors.surfaceRaised;
 
   return (
     <View style={{ gap: spacing.sm }}>
-      <AppText variant="label" tone="muted" style={styles.label}>
+      <AppText variant="label" tone="muted">
         {label}
       </AppText>
       <View
@@ -31,13 +31,14 @@ export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function 
           {
             minHeight: touchTarget.large,
             borderRadius: radius.md,
-            backgroundColor: colors.surface,
+            backgroundColor: focused ? colors.surface : colors.surfaceRaised,
             borderColor,
+            boxShadow: focused && !error ? `0px 0px 0px 4px ${colors.primarySoft}` : 'none',
           },
         ]}
       >
         {prefix ? (
-          <View style={[styles.prefix, { paddingHorizontal: spacing.lg, borderRightColor: colors.border }]}>
+          <View style={[styles.prefix, { paddingHorizontal: spacing.lg, borderRightColor: colors.primarySoft }]}>
             {typeof prefix === 'string' ? <AppText variant="bodyStrong">{prefix}</AppText> : prefix}
           </View>
         ) : null}
@@ -78,7 +79,6 @@ export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function 
 });
 
 const styles = StyleSheet.create({
-  label: { textTransform: 'uppercase' },
   field: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, overflow: 'hidden' },
   prefix: { alignSelf: 'stretch', justifyContent: 'center', borderRightWidth: 1 },
   // Transparent outline hides the browser's own focus ring on web; the field border shows focus instead.

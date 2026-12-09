@@ -23,7 +23,7 @@ export function SegmentedControl<T extends string>({
   return (
     <View
       accessibilityRole="radiogroup"
-      style={[styles.row, { backgroundColor: colors.surface, borderRadius: radius.pill, borderColor: colors.border }]}
+      style={[styles.row, { backgroundColor: colors.surfaceRaised, borderRadius: radius.pill }]}
     >
       {options.map((o) => {
         const selected = o.value === value;
@@ -37,10 +37,10 @@ export function SegmentedControl<T extends string>({
             hitSlop={6}
             style={[
               styles.item,
-              { borderRadius: radius.pill, paddingHorizontal: spacing.md, backgroundColor: selected ? colors.primary : 'transparent' },
+              { borderRadius: radius.pill, paddingHorizontal: spacing.lg, backgroundColor: selected ? colors.primary : 'transparent' },
             ]}
           >
-            <AppText variant="caption" tone={selected ? 'onPrimary' : 'muted'} style={styles.text}>
+            <AppText variant="label" tone={selected ? 'onPrimary' : 'muted'}>
               {o.label}
             </AppText>
           </Pressable>
@@ -51,7 +51,6 @@ export function SegmentedControl<T extends string>({
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', padding: 3, borderWidth: 1 },
-  item: { minHeight: 32, justifyContent: 'center' },
-  text: { fontWeight: '600' },
+  row: { flexDirection: 'row', padding: 4 },
+  item: { minHeight: 36, justifyContent: 'center' },
 });

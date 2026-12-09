@@ -4,8 +4,9 @@ import { isValidIndianMobile } from '@fixzeo/shared';
 import { AppText, Button, Screen, TextField, useTheme } from '@fixzeo/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Smartphone } from 'lucide-react-native';
 
+import { PageHeader, Panel } from '../Components/Surfaces';
 import { TopBar } from '../Components/TopBar';
 import { getAuthErrorMessageKey } from '../Errors/ErrorMessageKeys';
 
@@ -22,7 +23,7 @@ export function PhoneScreen() {
   const { mode } = useLocalSearchParams<{ mode?: string }>();
   const { sendOtp } = useAuth();
   const { t } = useTranslation();
-  const { spacing } = useTheme();
+  const { colors, spacing } = useTheme();
   const [digits, setDigits] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -58,12 +59,12 @@ export function PhoneScreen() {
       }
     >
       <TopBar back />
-      <View style={{ gap: spacing.sm, marginTop: spacing.xl, marginBottom: spacing.xl }}>
-        <AppText variant="title" accessibilityRole="header">
-          {t(mode === 'signup' ? 'auth.phone.titleSignup' : mode === 'login' ? 'auth.phone.titleLogin' : 'auth.phone.title')}
-        </AppText>
-        <AppText tone="muted">{t('auth.phone.subtitle')}</AppText>
-      </View>
+      <PageHeader
+        icon={<Smartphone color={colors.primary} size={24} />}
+        title={t(mode === 'signup' ? 'auth.phone.titleSignup' : mode === 'login' ? 'auth.phone.titleLogin' : 'auth.phone.title')}
+        subtitle={t('auth.phone.subtitle')}
+      />
+      <Panel style={{ gap: spacing.md }}>
       <TextField
         label={t('auth.phone.label')}
         prefix="+91"
@@ -81,6 +82,7 @@ export function PhoneScreen() {
         onSubmitEditing={submit}
         error={error}
       />
+      </Panel>
     </Screen>
   );
 }

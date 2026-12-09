@@ -1,9 +1,10 @@
 /**
- * Flat vector illustrations drawn in the theme colours (indigo, soft indigo, warm accent).
+ * Flat vector illustrations drawn in the theme colours (forest, soft sage, cream).
  * Each takes a width; height follows the art's aspect ratio. Decorative: hidden from screen readers.
  */
+import { fonts } from '@fixzeo/ui-tokens';
 import { Platform } from 'react-native';
-import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, G, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { useTheme } from './Theme';
 
@@ -17,24 +18,24 @@ const hidden =
     ? ({ 'aria-hidden': true } as const)
     : ({ accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const);
 
-/** House with a wrench and sparkles, for light text on the indigo banner. */
+/** House with a wrench and sparkles. */
 export function HomeFixArt({ width = 150 }: ArtProps) {
   const { colors } = useTheme();
   return (
     <Svg width={width} height={width * 0.8} viewBox="0 0 150 120" {...hidden}>
-      <Circle cx={80} cy={64} r={50} fill="#FFFFFF" opacity={0.12} />
-      <Circle cx={80} cy={64} r={36} fill="#FFFFFF" opacity={0.1} />
+      <Circle cx={80} cy={64} r={50} fill={colors.surface} opacity={0.12} />
+      <Circle cx={80} cy={64} r={36} fill={colors.surface} opacity={0.1} />
       {/* house */}
-      <Path d="M38 62 L78 30 L118 62 Z" fill="#FFFFFF" />
-      <Rect x={46} y={60} width={64} height={46} rx={4} fill="#FFFFFF" />
+      <Path d="M38 62 L78 30 L118 62 Z" fill={colors.surface} />
+      <Rect x={46} y={60} width={64} height={46} rx={4} fill={colors.surface} />
       <Rect x={46} y={60} width={64} height={8} fill={colors.primarySoft} />
       <Rect x={70} y={78} width={18} height={28} rx={3} fill={colors.primary} />
       <Circle cx={84} cy={93} r={1.8} fill={colors.accent} />
       <Rect x={54} y={74} width={12} height={12} rx={2} fill={colors.primarySoft} />
       <Rect x={94} y={74} width={12} height={12} rx={2} fill={colors.primarySoft} />
-      <Rect x={98} y={36} width={8} height={16} rx={1.5} fill="#FFFFFF" />
+      <Rect x={98} y={36} width={8} height={16} rx={1.5} fill={colors.surface} />
       {/* wrench */}
-      <G rotation={-35} origin="118, 92">
+      <G transform="rotate(-35 118 92)">
         <Rect x={112} y={70} width={10} height={40} rx={5} fill={colors.accent} />
         <Path
           d="M117 58 a12 12 0 1 0 0.1 0 Z M117 63 l-4 0 l0 9 l8 0 l0 -9 Z"
@@ -44,8 +45,8 @@ export function HomeFixArt({ width = 150 }: ArtProps) {
       </G>
       {/* sparkles */}
       <Path d="M28 34 l3 7 l7 3 l-7 3 l-3 7 l-3 -7 l-7 -3 l7 -3 Z" fill={colors.accent} />
-      <Path d="M132 20 l2 4.5 l4.5 2 l-4.5 2 l-2 4.5 l-2 -4.5 l-4.5 -2 l4.5 -2 Z" fill="#FFFFFF" />
-      <Circle cx={22} cy={86} r={3} fill="#FFFFFF" opacity={0.7} />
+      <Path d="M132 20 l2 4.5 l4.5 2 l-4.5 2 l-2 4.5 l-2 -4.5 l-4.5 -2 l4.5 -2 Z" fill={colors.surface} />
+      <Circle cx={22} cy={86} r={3} fill={colors.surface} opacity={0.7} />
     </Svg>
   );
 }
@@ -56,12 +57,12 @@ export function DiagnoseArt({ width = 96 }: ArtProps) {
   return (
     <Svg width={width} height={width} viewBox="0 0 96 96" {...hidden}>
       <Circle cx={48} cy={48} r={44} fill={colors.primarySoft} />
-      <Rect x={20} y={22} width={44} height={52} rx={6} fill="#FFFFFF" />
+      <Rect x={20} y={22} width={44} height={52} rx={6} fill={colors.surface} />
       <Path d="M30 30 l6 10 l-5 7 l7 9" stroke={colors.border} strokeWidth={2.5} fill="none" strokeLinecap="round" />
       <Path d="M48 34 c0 0 -9 10 -9 16 a9 9 0 0 0 18 0 c0 -6 -9 -16 -9 -16 Z" fill={colors.primary} />
-      <Circle cx={45} cy={52} r={2.2} fill="#FFFFFF" opacity={0.8} />
+      <Circle cx={45} cy={52} r={2.2} fill={colors.surface} opacity={0.8} />
       <Circle cx={60} cy={60} r={14} fill="none" stroke={colors.accent} strokeWidth={5} />
-      <Rect x={68} y={70} width={7} height={18} rx={3.5} fill={colors.accent} rotation={-45} origin="71.5, 79" />
+      <Rect x={68} y={70} width={7} height={18} rx={3.5} fill={colors.accent} transform="rotate(-45 71.5 79)" />
     </Svg>
   );
 }
@@ -73,11 +74,11 @@ export function LanguageArt({ width = 180 }: ArtProps) {
     <Svg width={width} height={width * 0.75} viewBox="0 0 160 120" {...hidden}>
       <Circle cx={80} cy={60} r={56} fill={colors.primarySoft} />
       <Path d="M24 28 h60 a10 10 0 0 1 10 10 v30 a10 10 0 0 1 -10 10 h-36 l-14 12 v-12 h-10 a10 10 0 0 1 -10 -10 v-30 a10 10 0 0 1 10 -10 Z" fill={colors.primary} />
-      <SvgText x={54} y={64} fontSize={30} fontWeight="800" fill="#FFFFFF" textAnchor="middle">
+      <SvgText x={54} y={64} fontSize={30} fontFamily={fonts.title[800]} fill={colors.surface} textAnchor="middle">
         A
       </SvgText>
-      <Path d="M136 46 h-52 a10 10 0 0 0 -10 10 v28 a10 10 0 0 0 10 10 h32 l14 12 v-12 h6 a10 10 0 0 0 10 -10 v-28 a10 10 0 0 0 -10 -10 Z" fill="#FFFFFF" stroke={colors.primary} strokeWidth={2.5} />
-      <SvgText x={108} y={81} fontSize={28} fontWeight="700" fill={colors.primary} textAnchor="middle">
+      <Path d="M136 46 h-52 a10 10 0 0 0 -10 10 v28 a10 10 0 0 0 10 10 h32 l14 12 v-12 h6 a10 10 0 0 0 10 -10 v-28 a10 10 0 0 0 -10 -10 Z" fill={colors.surface} stroke={colors.primary} strokeWidth={2.5} />
+      <SvgText x={108} y={81} fontSize={28} fontFamily={fonts.title[700]} fill={colors.primary} textAnchor="middle">
         अ
       </SvgText>
       <Circle cx={140} cy={24} r={5} fill={colors.accent} />
@@ -92,13 +93,13 @@ export function EmptyBookingsArt({ width = 140 }: ArtProps) {
   return (
     <Svg width={width} height={width * 0.85} viewBox="0 0 140 120" {...hidden}>
       <Circle cx={70} cy={62} r={52} fill={colors.primarySoft} />
-      <Rect x={42} y={24} width={56} height={76} rx={8} fill="#FFFFFF" stroke={colors.border} strokeWidth={2} />
+      <Rect x={42} y={24} width={56} height={76} rx={8} fill={colors.surface} stroke={colors.border} strokeWidth={2} />
       <Rect x={56} y={18} width={28} height={12} rx={6} fill={colors.primary} />
       <Rect x={52} y={44} width={36} height={6} rx={3} fill={colors.primarySoft} />
       <Rect x={52} y={58} width={28} height={6} rx={3} fill={colors.primarySoft} />
       <Rect x={52} y={72} width={32} height={6} rx={3} fill={colors.primarySoft} />
       <Circle cx={98} cy={88} r={16} fill={colors.accent} />
-      <Path d="M90 88 l6 6 l10 -12" stroke="#FFFFFF" strokeWidth={4} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M90 88 l6 6 l10 -12" stroke={colors.surface} strokeWidth={4} fill="none" strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 }
@@ -108,13 +109,7 @@ export function ProWaitingArt({ width = 180 }: ArtProps) {
   const { colors } = useTheme();
   return (
     <Svg width={width} height={width * 0.7} viewBox="0 0 170 120" {...hidden}>
-      <Defs>
-        <LinearGradient id="pw" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={colors.primarySoft} />
-          <Stop offset="1" stopColor={colors.background} />
-        </LinearGradient>
-      </Defs>
-      <Rect x={0} y={0} width={170} height={120} rx={20} fill="url(#pw)" />
+      <Rect x={0} y={0} width={170} height={120} rx={20} fill={colors.primarySoft} />
       {/* toolbox */}
       <Rect x={22} y={70} width={56} height={34} rx={5} fill={colors.primary} />
       <Rect x={22} y={70} width={56} height={9} fill={colors.primaryPressed} />
@@ -122,7 +117,7 @@ export function ProWaitingArt({ width = 180 }: ArtProps) {
       <Rect x={46} y={84} width={8} height={6} rx={1.5} fill={colors.accent} />
       {/* phone */}
       <Rect x={98} y={22} width={46} height={84} rx={9} fill={colors.text} />
-      <Rect x={102} y={30} width={38} height={66} rx={5} fill="#FFFFFF" />
+      <Rect x={102} y={30} width={38} height={66} rx={5} fill={colors.surface} />
       <Rect x={106} y={40} width={30} height={20} rx={4} fill={colors.primarySoft} />
       <Circle cx={113} cy={50} r={4} fill={colors.primary} />
       <Rect x={120} y={46} width={12} height={3} rx={1.5} fill={colors.primary} />

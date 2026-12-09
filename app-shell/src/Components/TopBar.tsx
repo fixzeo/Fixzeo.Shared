@@ -5,7 +5,7 @@ import { ArrowLeft } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 /** Back arrow on the left, optional content on the right. */
-export function TopBar({ back = false, right }: { back?: boolean; right?: React.ReactNode }) {
+export function TopBar({ back = false, right, color }: { back?: boolean; right?: React.ReactNode; color?: string }) {
   const router = useRouter();
   const canGoBack = useCanGoBack();
   const { colors, touchTarget } = useTheme();
@@ -20,7 +20,7 @@ export function TopBar({ back = false, right }: { back?: boolean; right?: React.
           hitSlop={8}
           style={[styles.back, { width: touchTarget.default, height: touchTarget.default }]}
         >
-          <ArrowLeft color={colors.text} size={24} />
+          <ArrowLeft color={color ?? colors.text} size={24} />
         </Pressable>
       ) : (
         <View />

@@ -19,7 +19,7 @@ export function LanguageScreen() {
   const router = useRouter();
   const { language, setLanguage } = useLanguage();
   const { chosen, markChosen } = useLanguageChoice();
-  const { colors, spacing, radius } = useTheme();
+  const { colors, spacing, radius, shadows } = useTheme();
 
   function choose(lang: Language) {
     setLanguage(lang);
@@ -59,12 +59,15 @@ export function LanguageScreen() {
                     gap: spacing.lg,
                     padding: spacing.lg,
                     borderRadius: radius.lg,
+                    borderWidth: selected ? 2 : 1,
                     borderColor: selected ? colors.primary : colors.border,
-                    backgroundColor: pressed ? colors.primarySoft : colors.surface,
+                    backgroundColor: selected ? colors.accentSoft : pressed ? colors.primarySoft : colors.surface,
+                    boxShadow: pressed ? shadows.card : shadows.raised,
+                    transform: [{ scale: pressed ? 0.98 : 1 }],
                   },
                 ]}
               >
-                <View style={[styles.letter, { backgroundColor: colors.primary, borderRadius: radius.md }]}>
+                <View style={[styles.letter, { backgroundColor: colors.primary }]}>
                   <AppText variant="title" tone="onPrimary">
                     {o.letter}
                   </AppText>
@@ -73,7 +76,9 @@ export function LanguageScreen() {
                   <AppText variant="heading">{o.title}</AppText>
                   <AppText tone="muted">{o.sub}</AppText>
                 </View>
-                {selected ? <Check color={colors.primary} size={22} /> : <ChevronRight color={colors.textFaint} size={22} />}
+                <View style={[styles.go, { backgroundColor: selected ? colors.primary : colors.surfaceRaised }]}>
+                  {selected ? <Check color={colors.onPrimary} size={18} /> : <ChevronRight color={colors.primary} size={18} />}
+                </View>
               </Pressable>
             );
           })}
@@ -85,6 +90,7 @@ export function LanguageScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  option: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5 },
-  letter: { width: 52, height: 52, alignItems: 'center', justifyContent: 'center' },
+  option: { flexDirection: 'row', alignItems: 'center', minHeight: 80 },
+  letter: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  go: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
 });

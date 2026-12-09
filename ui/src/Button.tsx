@@ -27,7 +27,7 @@ export function Button({
   fullWidth = true,
   ...rest
 }: ButtonProps) {
-  const { colors, radius, spacing, touchTarget } = useTheme();
+  const { colors, radius, spacing, touchTarget, typography, shadows } = useTheme();
   const isDisabled = disabled || loading;
   const height = size === 'large' ? touchTarget.large : touchTarget.default;
 
@@ -48,7 +48,7 @@ export function Button({
                 : colors.primary
             : variant === 'secondary'
               ? pressed
-                ? colors.surfaceRaised
+                ? colors.primarySoft
                 : 'transparent'
               : pressed
                 ? colors.surface
@@ -57,11 +57,13 @@ export function Button({
           styles.base,
           {
             minHeight: height,
-            borderRadius: radius.pill,
+            borderRadius: radius.md,
             paddingHorizontal: spacing.xl,
             backgroundColor: bg,
-            borderWidth: variant === 'secondary' ? 1.5 : 0,
-            borderColor: variant === 'secondary' ? (isDisabled ? colors.border : colors.primary) : 'transparent',
+            borderWidth: variant === 'secondary' ? 1 : 0,
+            borderColor: variant === 'secondary' ? colors.border : colors.primary,
+            boxShadow: shadows.none,
+            transform: [{ scale: pressed ? 0.98 : 1 }],
             alignSelf: fullWidth ? 'stretch' : 'flex-start',
             opacity: variant !== 'primary' && isDisabled ? 0.5 : 1,
           },
@@ -74,7 +76,11 @@ export function Button({
       ) : (
         <View style={[styles.row, { gap: spacing.sm }]}>
           {icon}
-          <AppText variant="bodyStrong" tone={variant === 'primary' ? 'onPrimary' : 'primary'}>
+          <AppText
+            variant="bodyStrong"
+            tone={variant === 'primary' ? (isDisabled ? 'faint' : 'onPrimary') : 'primary'}
+            style={{ fontFamily: typography.bodyStrong.fontFamily, fontSize: 16 }}
+          >
             {label}
           </AppText>
         </View>

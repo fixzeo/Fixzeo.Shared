@@ -15,7 +15,7 @@ export function WelcomeScreen() {
   const role = useAppRole();
   const router = useRouter();
   const { t } = useTranslation();
-  const { spacing } = useTheme();
+  const { colors, spacing } = useTheme();
 
   return (
     <Screen
@@ -44,8 +44,10 @@ export function WelcomeScreen() {
       }
     >
       <View style={[styles.center, { gap: spacing.lg }]}>
-        <Animated.View entering={ZoomIn.springify().damping(14).mass(0.8)}>
-          <LogoMark size={104} />
+        <Animated.View entering={ZoomIn.springify().damping(14).mass(0.8)} style={[styles.ring, { width: 248, height: 248, backgroundColor: colors.surfaceRaised }]}>
+          <View style={[styles.ring, { width: 184, height: 184, backgroundColor: colors.primarySoft }]}>
+            <LogoMark size={104} />
+          </View>
         </Animated.View>
         <Animated.View entering={FadeInDown.delay(300).duration(500)}>
           <Wordmark suffix={role === 'pro' ? 'PRO' : undefined} />
@@ -58,4 +60,5 @@ export function WelcomeScreen() {
 const styles = StyleSheet.create({
   // Sit slightly above the true middle, like most app splash layouts.
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: 48 },
+  ring: { borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
 });

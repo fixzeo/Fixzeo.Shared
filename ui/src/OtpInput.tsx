@@ -44,12 +44,12 @@ export function OtpInput({
                 styles.box,
                 {
                   borderRadius: radius.md,
-                  backgroundColor: colors.surface,
-                  borderColor: error ? colors.danger : isActive ? colors.primary : colors.border,
+                  backgroundColor: char ? colors.primarySoft : colors.surfaceRaised,
+                  borderColor: error ? colors.danger : isActive ? colors.primary : char ? colors.primarySoft : colors.surfaceRaised,
                 },
               ]}
             >
-              <AppText style={typography.title}>{char}</AppText>
+              <AppText style={[typography.number, { fontSize: 26, lineHeight: 30 }]}>{char}</AppText>
             </View>
           );
         })}

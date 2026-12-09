@@ -1,38 +1,51 @@
 import type { Booking } from '@fixzeo/api-client';
 import { useLanguage, useTranslation } from '@fixzeo/i18n';
 import { formatRupees, type CaseStatus, type Trade } from '@fixzeo/shared';
-import { AppText, useTheme } from '@fixzeo/ui';
-import { CalendarDays, ChevronRight, Droplets, Hammer, Minus, Plus, Sparkles, Umbrella, Zap } from 'lucide-react-native';
+import { AppText, ServiceArt, useTheme, type Theme } from '@fixzeo/ui';
+import { CalendarDays, ChevronRight, Minus, Plus } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { formatSlotTime, getLocalizedText } from './BookingFormatters';
 
-const TRADE_ICONS: Record<Trade, typeof Zap> = {
-  plumbing: Droplets,
-  electrical: Zap,
-  carpentry: Hammer,
-  waterproofing: Umbrella,
-  cleaning: Sparkles,
+const TRADE_TINTS: Record<Trade, keyof Theme['tints']> = {
+  plumbing: 'coral',
+  electrical: 'apricot',
+  carpentry: 'peach',
+  waterproofing: 'rose',
+  cleaning: 'blush',
 };
 
-/** Trade icon in a soft indigo circle, or a solid indigo one with a white icon when `filled`. */
-export function TradeIcon({ trade, size = 48, filled = false }: { trade: Trade; size?: number; filled?: boolean }) {
+/** The trade's category colours: a soft tile and a matching icon colour. */
+export function useTradeTint(trade: Trade) {
+  return useTheme().tints[TRADE_TINTS[trade]];
+}
+
+/** The trade's illustration on its category tint (rounded square, or a circle with `round`); `filled` marks it selected. */
+export function TradeIcon({ trade, size = 48, filled = false, round = false }: { trade: Trade; size?: number; filled?: boolean; round?: boolean }) {
   const { colors } = useTheme();
-  const Icon = TRADE_ICONS[trade];
+  const tint = useTradeTint(trade);
   return (
     <View
       style={[
         styles.iconCircle,
-        { width: size, height: size, borderRadius: size / 2, backgroundColor: filled ? colors.primary : colors.primarySoft },
+        {
+          width: size,
+          height: size,
+          borderRadius: round ? size / 2 : Math.round(size * 0.28),
+          overflow: 'hidden',
+          backgroundColor: filled ? colors.primarySoft : tint.bg,
+          borderWidth: filled ? 2 : 0,
+          borderColor: colors.primary,
+        },
       ]}
     >
-      <Icon color={filled ? colors.onPrimary : colors.primary} size={size * 0.46} />
+      <ServiceArt kind={trade} size={Math.round(size * (round ? 0.86 : 0.96))} />
     </View>
   );
 }
 
-/** White rounded panel with a hairline border. Pressable when onPress is set. */
+/** White rounded panel with a hairline border and a soft shadow. Pressable when onPress is set. */
 export function Card({
   children,
   onPress,
@@ -44,13 +57,14 @@ export function Card({
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
 }) {
-  const { colors, radius, spacing } = useTheme();
+  const { colors, radius, spacing, shadows } = useTheme();
   const base: ViewStyle = {
     backgroundColor: colors.surface,
     borderColor: colors.border,
     borderWidth: 1,
     borderRadius: radius.lg,
     padding: spacing.lg,
+    boxShadow: shadows.card,
   };
   if (!onPress) return <View style={[base, style]}>{children}</View>;
   return (
@@ -79,7 +93,7 @@ export function BookingStatusChip({ status }: { status: CaseStatus }) {
   const bg = tone === 'success' ? colors.successSoft : tone === 'danger' ? colors.dangerSoft : tone === 'muted' ? colors.surfaceRaised : colors.primarySoft;
   return (
     <View style={[styles.chip, { backgroundColor: bg, borderRadius: radius.pill }]}>
-      <AppText variant="caption" tone={tone ?? 'primary'} style={styles.chipText}>
+      <AppText variant="label" tone={tone ?? 'primary'}>
         {t(`bookings.status.${status}`)}
       </AppText>
     </View>
@@ -110,7 +124,8 @@ export function QuantityStepper({
         style={({ pressed }) => [
           styles.addButton,
           {
-            borderRadius: radius.pill,
+            borderRadius: radius.sm,
+            borderWidth: 1.5,
             borderColor: colors.primary,
             backgroundColor: pressed ? colors.primarySoft : colors.surface,
             paddingHorizontal: spacing.lg,
@@ -136,12 +151,12 @@ export function QuantityStepper({
     </Pressable>
   );
   return (
-    <View style={[styles.stepper, { borderRadius: radius.pill, backgroundColor: colors.primary }]}>
-      {step(t('book.services.decrease', { name }), <Minus color={colors.onPrimary} size={18} />, quantity - 1)}
-      <AppText variant="bodyStrong" tone="onPrimary" style={styles.qty} accessibilityLiveRegion="polite">
+    <View style={[styles.stepper, { borderRadius: radius.sm, borderWidth: 1.5, borderColor: colors.primary, backgroundColor: colors.primarySoft }]}>
+      {step(t('book.services.decrease', { name }), <Minus color={colors.primary} size={18} strokeWidth={2.5} />, quantity - 1)}
+      <AppText variant="bodyStrong" tone="primary" style={styles.qty} accessibilityLiveRegion="polite">
         {quantity}
       </AppText>
-      {step(t('book.services.increase', { name }), <Plus color={colors.onPrimary} size={18} />, quantity + 1, quantity >= max)}
+      {step(t('book.services.increase', { name }), <Plus color={colors.primary} size={18} strokeWidth={2.5} />, quantity + 1, quantity >= max)}
     </View>
   );
 }
@@ -190,10 +205,9 @@ const styles = StyleSheet.create({
   iconCircle: { alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center' },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  chip: { paddingHorizontal: 10, paddingVertical: 3, alignSelf: 'flex-start' },
-  chipText: { fontWeight: '600' },
-  addButton: { minHeight: 40, minWidth: 84, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5 },
-  stepper: { flexDirection: 'row', alignItems: 'center', minHeight: 40 },
-  stepButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  chip: { paddingHorizontal: 10, paddingVertical: 2, alignSelf: 'flex-start' },
+  addButton: { minHeight: 38, minWidth: 88, alignItems: 'center', justifyContent: 'center' },
+  stepper: { flexDirection: 'row', alignItems: 'center', minHeight: 38, minWidth: 88 },
+  stepButton: { width: 34, height: 38, alignItems: 'center', justifyContent: 'center' },
   qty: { minWidth: 20, textAlign: 'center' },
 });

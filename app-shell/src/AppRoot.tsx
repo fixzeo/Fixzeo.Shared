@@ -19,7 +19,7 @@ import {
   type ProClient,
 } from '@fixzeo/api-client';
 import { initI18n, isLanguage, setLanguage, useTranslation } from '@fixzeo/i18n';
-import { AppText, Button, ThemeProvider, useTheme } from '@fixzeo/ui';
+import { AppText, Button, ThemeProvider, useAppFonts, useTheme } from '@fixzeo/ui';
 import { Redirect, SplashScreen, Stack, usePathname, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { createContext, use, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -123,7 +123,8 @@ function RootNavigator() {
   }, []);
   const languageChoice = useMemo(() => ({ chosen: languageChosen, markChosen: () => setLanguageChosen(true) }), [languageChosen]);
 
-  const ready = languageLoaded && status !== 'loading';
+  const fontsReady = useAppFonts();
+  const ready = languageLoaded && fontsReady && status !== 'loading';
   useEffect(() => {
     if (ready) SplashScreen.hide();
   }, [ready]);

@@ -4,8 +4,10 @@ import { formatIndianMobile, normalizeIndianMobile } from '@fixzeo/shared';
 import { AppText, Button, OtpInput, Screen, useTheme } from '@fixzeo/ui';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
+import { MessageSquareLock } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
 
+import { IconBadge, Panel } from '../Components/Surfaces';
 import { TopBar } from '../Components/TopBar';
 import { getAuthErrorMessageKey } from '../Errors/ErrorMessageKeys';
 
@@ -22,7 +24,7 @@ function OtpForm({ phone, initialResend }: { phone: string; initialResend: numbe
   const router = useRouter();
   const { verifyOtp, sendOtp, isTestMode } = useAuth();
   const { t } = useTranslation();
-  const { spacing } = useTheme();
+  const { colors, spacing } = useTheme();
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -75,8 +77,9 @@ function OtpForm({ phone, initialResend }: { phone: string; initialResend: numbe
       }
     >
       <TopBar back />
-      <View style={{ gap: spacing.sm, marginTop: spacing.xl, marginBottom: spacing.xl }}>
-        <AppText variant="title" accessibilityRole="header">
+      <View style={{ gap: spacing.sm, marginTop: spacing.sm, marginBottom: spacing.xl }}>
+        <IconBadge icon={<MessageSquareLock color={colors.primary} size={24} />} size={52} />
+        <AppText variant="title" accessibilityRole="header" style={{ marginTop: spacing.sm }}>
           {t('auth.otp.title')}
         </AppText>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' }}>
@@ -89,6 +92,7 @@ function OtpForm({ phone, initialResend }: { phone: string; initialResend: numbe
         </View>
       </View>
 
+      <Panel style={{ paddingVertical: spacing.xl }}>
       <OtpInput
         value={code}
         length={OTP_LENGTH}
@@ -100,6 +104,7 @@ function OtpForm({ phone, initialResend }: { phone: string; initialResend: numbe
         error={!!error}
         accessibilityLabel={t('auth.otp.label')}
       />
+      </Panel>
 
       <View style={{ gap: spacing.md, marginTop: spacing.lg, alignItems: 'center' }}>
         {error ? (

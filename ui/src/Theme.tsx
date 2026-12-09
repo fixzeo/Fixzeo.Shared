@@ -3,7 +3,9 @@ import { useColorScheme } from 'react-native';
 import {
   colors,
   radius,
+  shadows,
   spacing,
+  tints,
   touchTarget,
   typography,
   type ColorTheme,
@@ -16,6 +18,8 @@ export interface Theme {
   colors: ColorTheme;
   spacing: typeof spacing;
   radius: typeof radius;
+  shadows: typeof shadows;
+  tints: typeof tints;
   typography: typeof typography;
   touchTarget: typeof touchTarget;
 }
@@ -27,6 +31,8 @@ function buildTheme(name: ThemeName): Theme {
     colors: name === 'dark' ? colors.dark : colors.light,
     spacing,
     radius,
+    shadows,
+    tints,
     typography,
     touchTarget,
   };
@@ -35,7 +41,7 @@ function buildTheme(name: ThemeName): Theme {
 const ThemeContext = createContext<Theme | null>(null);
 
 interface ThemeProviderProps {
-  /** Theme to use. Default: the light indigo-on-off-white brand theme. */
+  /** Theme to use. Default: the light coral-on-grey brand theme. */
   forced?: ThemeName;
   /** Follow the phone's light/dark setting instead (only when `forced` is not set). */
   followSystem?: boolean;

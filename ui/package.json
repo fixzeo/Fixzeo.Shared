@@ -8,10 +8,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@expo-google-fonts/eczar": "^0.4.1",
+    "@expo-google-fonts/mukta": "^0.4.1",
     "@fixzeo/ui-tokens": "*",
     "lucide-react-native": "^1.88.0"
   },
   "peerDependencies": {
+    "expo-font": "*",
     "react": "*",
     "react-native": "*",
     "react-native-safe-area-context": "*",
