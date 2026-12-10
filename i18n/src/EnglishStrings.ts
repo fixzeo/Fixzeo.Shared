@@ -48,7 +48,6 @@ export const englishStrings = {
     },
   },
   onboarding: {
-    step: 'Step {{current}} of {{total}}',
     name: {
       title: "What's your name?",
       subtitleCustomer: 'Our expert will use it when they come to your home.',
@@ -132,6 +131,8 @@ export const englishStrings = {
     liveOnTheWay: '{{name}} is on the way',
     liveArrived: '{{name}} has arrived',
     liveWorking: 'Work in progress',
+    locationOff: 'Location is off',
+    locationOffHint: 'Tap to turn on location',
   },
   tabs: {
     home: 'Home',
@@ -244,6 +245,11 @@ export const englishStrings = {
       chooseTrade: 'Choose {{trade}}',
       book: 'Book',
       afterVisit: 'After inspection, from {{price}}',
+    },
+    address: {
+      title: 'Where should the expert come?',
+      body: 'Add your address to see the times an expert can come. We use your current location to fill it in.',
+      cta: 'Add address',
     },
     slot: {
       today: 'Today',
@@ -475,6 +481,9 @@ export const englishStrings = {
     hazardElectrical: 'Switch off the main MCB now. Do not touch the switchboard or any wire. If there is fire or smoke, leave the room and call 101 or 112.',
     hazardGas: 'Do not switch any light or appliance on or off. Turn off the cylinder, open the windows, step outside and call 1906 or 112.',
     hazardWater: 'Keep away from water near sockets or wires. Switch off the main MCB only if you can reach it without touching water.',
+  },
+  location: {
+    fetching: 'Fetching your location…',
   },
   dates: {
     weekdays: 'Sun,Mon,Tue,Wed,Thu,Fri,Sat',

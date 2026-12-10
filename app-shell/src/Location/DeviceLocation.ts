@@ -47,6 +47,10 @@ export interface PlaceGuess {
   /** Street / locality / city, ready for the "area" field. */
   area: string;
   pincode: string | null;
+  /** Short place name for a header, e.g. "Madhapur". */
+  title: string;
+  /** City and state under it, e.g. "Hyderabad, Telangana". */
+  subtitle: string;
 }
 
 const PINCODE = /^[1-9][0-9]{5}$/;
@@ -70,16 +74,29 @@ export async function describePlace(where: { lat: number; lng: number }): Promis
       const [first] = await Location.reverseGeocodeAsync({ latitude: where.lat, longitude: where.lng });
       if (!first) return null;
       const area = joinParts([first.street, first.district, first.subregion, first.city]);
-      return area ? { area, pincode: first.postalCode && PINCODE.test(first.postalCode) ? first.postalCode : null } : null;
+      if (!area) return null;
+      return {
+        area,
+        pincode: first.postalCode && PINCODE.test(first.postalCode) ? first.postalCode : null,
+        title: first.district ?? first.subregion ?? first.city ?? area,
+        subtitle: joinParts([first.city, first.region]),
+      };
     }
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&addressdetails=1&accept-language=en&lat=${where.lat}&lon=${where.lng}`;
     const response = await withTimeout(fetch(url, { headers: { Accept: 'application/json' } }), 6000);
     if (!response?.ok) return null;
     const body = (await response.json()) as { address?: Record<string, string | undefined> };
     const a = body.address ?? {};
-    const area = joinParts([a.road, a.neighbourhood ?? a.quarter, a.suburb, a.city ?? a.town ?? a.village ?? a.county]);
+    const city = a.city ?? a.town ?? a.village ?? a.county;
+    const area = joinParts([a.road, a.neighbourhood ?? a.quarter, a.suburb, city]);
+    if (!area) return null;
     const pincode = a.postcode?.replace(/\s/g, '') ?? null;
-    return area ? { area, pincode: pincode && PINCODE.test(pincode) ? pincode : null } : null;
+    return {
+      area,
+      pincode: pincode && PINCODE.test(pincode) ? pincode : null,
+      title: a.suburb ?? a.neighbourhood ?? a.quarter ?? city ?? area,
+      subtitle: joinParts([city, a.state]),
+    };
   } catch {
     return null;
   }

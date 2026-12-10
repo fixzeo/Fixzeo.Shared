@@ -53,7 +53,6 @@ export const hindiStrings: Strings = {
     },
   },
   onboarding: {
-    step: 'स्टेप {{current}} / {{total}}',
     name: {
       title: 'आपका नाम क्या है?',
       subtitleCustomer: 'घर आने पर हमारे एक्सपर्ट इसी नाम से पूछेंगे।',
@@ -137,6 +136,8 @@ export const hindiStrings: Strings = {
     liveOnTheWay: '{{name}} रास्ते में हैं',
     liveArrived: '{{name}} पहुंच गए हैं',
     liveWorking: 'काम चल रहा है',
+    locationOff: 'लोकेशन बंद है',
+    locationOffHint: 'लोकेशन चालू करने के लिए टैप करें',
   },
   tabs: {
     home: 'होम',
@@ -249,6 +250,11 @@ export const hindiStrings: Strings = {
       chooseTrade: '{{trade}} चुनें',
       book: 'बुक करें',
       afterVisit: 'जांच के बाद, {{price}} से शुरू',
+    },
+    address: {
+      title: 'एक्सपर्ट कहाँ आएँ?',
+      body: 'एक्सपर्ट कब आ सकते हैं, यह देखने के लिए अपना पता जोड़ें। इसे भरने में हम आपकी अभी की लोकेशन का इस्तेमाल करते हैं।',
+      cta: 'पता जोड़ें',
     },
     slot: {
       today: 'आज',
@@ -480,6 +486,9 @@ export const hindiStrings: Strings = {
     hazardElectrical: 'अभी मेन MCB बंद करें। स्विचबोर्ड या किसी तार को न छुएं। आग या धुआं हो तो कमरे से बाहर निकलें और 101 या 112 पर कॉल करें।',
     hazardGas: 'कोई लाइट या उपकरण चालू या बंद न करें। सिलेंडर बंद करें, खिड़कियां खोलें, बाहर निकलें और 1906 या 112 पर कॉल करें।',
     hazardWater: 'सॉकेट या तारों के पास के पानी से दूर रहें। मेन MCB तभी बंद करें जब पानी छुए बिना पहुंच सकें।',
+  },
+  location: {
+    fetching: 'आपकी लोकेशन ढूँढ रहे हैं…',
   },
   dates: {
     weekdays: 'रवि,सोम,मंगल,बुध,गुरु,शुक्र,शनि',

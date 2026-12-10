@@ -53,7 +53,6 @@ export const teluguStrings: Strings = {
     },
   },
   onboarding: {
-    step: 'దశ {{current}} / {{total}}',
     name: {
       title: 'మీ పేరు ఏమిటి?',
       subtitleCustomer: 'మా ఎక్స్‌పర్ట్ మీ ఇంటికి వచ్చినప్పుడు ఈ పేరు వాడతారు.',
@@ -137,6 +136,8 @@ export const teluguStrings: Strings = {
     liveOnTheWay: '{{name}} దారిలో ఉన్నారు',
     liveArrived: '{{name}} వచ్చేశారు',
     liveWorking: 'పని జరుగుతోంది',
+    locationOff: 'లొకేషన్ ఆఫ్‌లో ఉంది',
+    locationOffHint: 'లొకేషన్ ఆన్ చేయడానికి నొక్కండి',
   },
   tabs: {
     home: 'హోమ్',
@@ -249,6 +250,11 @@ export const teluguStrings: Strings = {
       chooseTrade: '{{trade}} ఎంచుకోండి',
       book: 'బుక్',
       afterVisit: 'చూసిన తర్వాత, {{price}} నుండి',
+    },
+    address: {
+      title: 'ఎక్స్‌పర్ట్ ఎక్కడికి రావాలి?',
+      body: 'ఎక్స్‌పర్ట్ ఎప్పుడు రాగలరో చూడటానికి మీ చిరునామా చేర్చండి. దాన్ని నింపడానికి మీ ప్రస్తుత లొకేషన్ వాడతాం.',
+      cta: 'చిరునామా చేర్చండి',
     },
     slot: {
       today: 'ఈరోజు',
@@ -480,6 +486,9 @@ export const teluguStrings: Strings = {
     hazardElectrical: 'ఇప్పుడే మెయిన్ MCB ఆఫ్ చేయండి. స్విచ్‌బోర్డ్‌ను లేదా ఏ వైర్‌నూ ముట్టుకోకండి. మంట లేదా పొగ ఉంటే, గది నుండి బయటకు వచ్చి 101 లేదా 112 కి కాల్ చేయండి.',
     hazardGas: 'ఏ లైట్ లేదా పరికరాన్ని ఆన్ లేదా ఆఫ్ చేయకండి. సిలిండర్ ఆఫ్ చేసి, కిటికీలు తెరిచి, బయటకు వచ్చి 1906 లేదా 112 కి కాల్ చేయండి.',
     hazardWater: 'సాకెట్లు లేదా వైర్ల దగ్గర నీటికి దూరంగా ఉండండి. నీటిని ముట్టుకోకుండా అందితేనే మెయిన్ MCB ఆఫ్ చేయండి.',
+  },
+  location: {
+    fetching: 'మీ లొకేషన్ కనుగొంటున్నాం…',
   },
   dates: {
     weekdays: 'ఆది,సోమ,మంగళ,బుధ,గురు,శుక్ర,శని',

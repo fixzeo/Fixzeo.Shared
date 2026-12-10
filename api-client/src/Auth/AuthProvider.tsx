@@ -5,7 +5,7 @@ import type { Account, AuthClient, NewHome, Session } from './AuthTypes';
 export type AuthStatus = 'loading' | 'signedOut' | 'signedIn';
 export type AccountStatus = 'idle' | 'loading' | 'ready' | 'error';
 /** Sign-up step still missing for a signed-in person, or null when sign-up is complete. */
-export type OnboardingStep = 'name' | 'address' | null;
+export type OnboardingStep = 'name' | null;
 
 interface AuthContextValue {
   status: AuthStatus;
@@ -26,12 +26,10 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 interface AuthProviderProps {
   client: AuthClient;
-  /** Customers must save an address during sign-up; pros do not. */
-  requireHome: boolean;
   children: ReactNode;
 }
 
-export function AuthProvider({ client, requireHome, children }: AuthProviderProps) {
+export function AuthProvider({ client, children }: AuthProviderProps) {
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [session, setSession] = useState<Session | null>(null);
   const [account, setAccount] = useState<Account | null>(null);
@@ -99,14 +97,8 @@ export function AuthProvider({ client, requireHome, children }: AuthProviderProp
     setStatus('signedOut');
   }, [client]);
 
-  const onboardingStep: OnboardingStep =
-    status !== 'signedIn' || !account
-      ? null
-      : !account.fullName
-        ? 'name'
-        : requireHome && account.homeCount === 0
-          ? 'address'
-          : null;
+  // Only the name is asked at sign-up; customers add their address when they first book.
+  const onboardingStep: OnboardingStep = status === 'signedIn' && account && !account.fullName ? 'name' : null;
 
   const value = useMemo<AuthContextValue>(
     () => ({

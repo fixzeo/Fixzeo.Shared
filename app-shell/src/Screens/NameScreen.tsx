@@ -1,25 +1,22 @@
 import { useAuth } from '@fixzeo/api-client';
 import { useTranslation } from '@fixzeo/i18n';
 import { normalizeFullName, isValidName } from '@fixzeo/shared';
-import { Button, Screen, TextField, useTheme } from '@fixzeo/ui';
+import { AppText, Button, Screen, TextField, useTheme } from '@fixzeo/ui';
 import { useState } from 'react';
-import { UserRound } from 'lucide-react-native';
+import { View } from 'react-native';
 
 import { useAppRole } from '../AppRoot';
-import { StepHeader } from '../Components/StepHeader';
-import { PageHeader, Panel } from '../Components/Surfaces';
 import { getAuthErrorMessageKey } from '../Errors/ErrorMessageKeys';
 
-/** Sign-up step 1: the person's name. Saved to their profile; the router then moves on. */
+/** The one sign-up step: the person's name. Saved to their profile; the router then moves on. */
 export function NameScreen() {
   const role = useAppRole();
   const { saveName, account } = useAuth();
   const { t } = useTranslation();
-  const { colors } = useTheme();
+  const { spacing } = useTheme();
   const [name, setName] = useState(account?.fullName ?? '');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const totalSteps = role === 'customer' ? 2 : 1;
 
   async function submit() {
     if (saving) return;
@@ -39,15 +36,16 @@ export function NameScreen() {
   }
 
   return (
-    <Screen footer={<Button size="large" label={t('onboarding.name.cta')} loading={saving} onPress={submit} />}>
-      <StepHeader current={1} total={totalSteps} />
-      <PageHeader
-        icon={<UserRound color={colors.primary} size={24} />}
-        title={t('onboarding.name.title')}
-        subtitle={t(role === 'customer' ? 'onboarding.name.subtitleCustomer' : 'onboarding.name.subtitlePro')}
-      />
-      <Panel>
+    <Screen plain>
+      <View style={{ gap: spacing.sm, marginTop: spacing.xl, marginBottom: spacing.xl }}>
+        <AppText variant="title" accessibilityRole="header">
+          {t('onboarding.name.title')}
+        </AppText>
+        <AppText tone="muted">{t(role === 'customer' ? 'onboarding.name.subtitleCustomer' : 'onboarding.name.subtitlePro')}</AppText>
+      </View>
+      <View style={{ gap: spacing.xl }}>
       <TextField
+        outlined
         label={t('onboarding.name.label')}
         placeholder={t('onboarding.name.placeholder')}
         value={name}
@@ -65,7 +63,8 @@ export function NameScreen() {
         onSubmitEditing={submit}
         error={error}
       />
-      </Panel>
+      <Button size="large" label={t('onboarding.name.cta')} loading={saving} onPress={submit} />
+      </View>
     </Screen>
   );
 }

@@ -28,6 +28,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { BookingDraftProvider } from './Booking/BookingDraft';
+import { CurrentPlaceGate } from './Location/CurrentPlace';
 
 const LANGUAGE_KEY = 'fixzeo.language';
 const storage = createSecureStorage();
@@ -84,7 +85,7 @@ export function AppRoot({ role, env = {} }: { role: AppRole; env?: BackendEnv })
       <SafeAreaProvider>
         <ThemeProvider>
           <RoleContext value={role}>
-            <AuthProvider client={clients.auth} requireHome={role === 'customer'}>
+            <AuthProvider client={clients.auth}>
               <BookingProvider client={clients.booking} proClient={clients.pro}>
                 <RootNavigator />
               </BookingProvider>
@@ -140,7 +141,7 @@ type Destination = { kind: 'href'; href: Href } | { kind: 'loading' } | { kind: 
  * Where the person belongs right now:
  *   signed out                -> /welcome
  *   signed in, account loading -> wait (spinner)
- *   sign-up not finished      -> /onboarding/name or /onboarding/address
+ *   sign-up not finished      -> /onboarding/name
  *   otherwise                 -> /home
  * Existing users therefore go straight from OTP to Home; new users fill in their details first.
  */
@@ -223,12 +224,25 @@ export function EntryRedirect() {
   return <Redirect href={destination.kind === 'href' ? destination.href : '/welcome'} />;
 }
 
-/** Layout for the signed-in (app) group. Customers also get the booking state shared by the booking screens. */
+/**
+ * Layout for the signed-in (app) group. Customers also get the booking state shared by the booking
+ * screens, and, until they save an address, their current location (see CurrentPlaceGate).
+ */
 export function AppStack() {
   const { colors } = useTheme();
   const role = useAppRole();
   const stack = <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />;
-  return <Gate area="app">{role === 'customer' ? <BookingDraftProvider>{stack}</BookingDraftProvider> : stack}</Gate>;
+  return (
+    <Gate area="app">
+      {role === 'customer' ? (
+        <BookingDraftProvider>
+          <CurrentPlaceGate>{stack}</CurrentPlaceGate>
+        </BookingDraftProvider>
+      ) : (
+        stack
+      )}
+    </Gate>
+  );
 }
 
 const styles = StyleSheet.create({
