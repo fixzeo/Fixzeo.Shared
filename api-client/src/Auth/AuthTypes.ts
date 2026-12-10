@@ -17,6 +17,8 @@ export type AuthErrorCode =
   | 'invalid_otp'
   | 'otp_expired'
   | 'too_many_attempts'
+  /** The SMS provider (Twilio) could not send the code, e.g. blocked or unreachable number. */
+  | 'sms_failed'
   | 'network'
   | 'not_configured'
   | 'unknown';
@@ -49,7 +51,7 @@ export interface NewHome {
   location?: GeoPoint;
 }
 
-/** What every auth backend (dev mock now, Supabase + MSG91 later) must provide. */
+/** What every auth backend (dev mock, or Supabase with Twilio Verify SMS) must provide. */
 export interface AuthClient {
   /** Name and number of saved homes of the signed-in person. */
   getAccount(): Promise<Account>;

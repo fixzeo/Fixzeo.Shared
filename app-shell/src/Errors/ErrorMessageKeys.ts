@@ -12,6 +12,8 @@ export function getAuthErrorMessageKey(error: unknown) {
       return 'auth.otp.expired' as const;
     case 'too_many_attempts':
       return 'auth.otp.tooMany' as const;
+    case 'sms_failed':
+      return 'auth.otp.smsFailed' as const;
     case 'network':
       return 'common.errors.network' as const;
     case 'not_configured':

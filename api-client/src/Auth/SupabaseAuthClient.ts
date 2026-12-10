@@ -54,8 +54,10 @@ function toAuthError(error: unknown): AuthError {
       case 'validation_failed':
         return new AuthError('invalid_phone', error.message);
       case 'phone_provider_disabled':
-      case 'sms_send_failed':
         return new AuthError('not_configured', error.message);
+      // Twilio refused or could not deliver the SMS (bad number, carrier block, Verify limits).
+      case 'sms_send_failed':
+        return new AuthError('sms_failed', error.message);
     }
   }
   if (error instanceof TypeError) return new AuthError('network', error.message);

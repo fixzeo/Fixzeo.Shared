@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CaseStatus, CityTier, JobType, Trade } from '@fixzeo/shared';
 
-import { BookingError, type Booking, type BookingClient, type CatalogService, type HomeSummary, type ExtensionReason, type JobStatus, type LiveStatus } from './BookingTypes';
+import { BookingError, type Booking, type BookingClient, type CatalogService, type HomeSummary, type ExtensionReason, type JobStatus, type LiveStatus, type NowAvailability } from './BookingTypes';
 import { toGeography } from './Geo';
 
 export { run as runSupabaseQuery };
@@ -214,6 +214,7 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
         next_visit_start: string | null;
         next_visit_end: string | null;
         late: boolean;
+        search_expired: boolean;
         extension: { id: string; reason: ExtensionReason; done: string; left: string; slot_start: string; slot_end: string } | null;
       } | null;
       if (!raw) return null;
@@ -234,6 +235,7 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
         visitNo: raw.visit_no ?? 1,
         nextVisit: raw.next_visit_start ? { start: raw.next_visit_start, end: raw.next_visit_end } : null,
         late: !!raw.late,
+        searchExpired: !!raw.search_expired,
         extension: raw.extension
           ? {
               id: raw.extension.id,
@@ -259,6 +261,15 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
           p_accuracy_m: where?.accuracyM == null ? null : Math.round(where.accuracyM),
         }),
       ) as Promise<string>;
+    },
+    async nowAvailability(homeId, trade) {
+      return (await run(supabase.rpc('now_availability', { p_home_id: homeId, p_trade: trade }))) as NowAvailability;
+    },
+    async retryNowSearch(caseId) {
+      await run(supabase.rpc('retry_now_search', { p_case_id: caseId }));
+    },
+    async moveNowToSlot(caseId, slotStart) {
+      await run(supabase.rpc('move_now_to_slot', { p_case_id: caseId, p_slot_start: slotStart }));
     },
     async respondExtension(extensionId, approve) {
       await run(supabase.rpc('respond_extension', { p_id: extensionId, p_approve: approve }));
@@ -291,5 +302,5 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
 /** Used in release builds without a backend: every call fails clearly. */
 export function createUnconfiguredBookingClient(): BookingClient {
   const fail = () => Promise.reject(new BookingError('not_configured'));
-  return { getHomes: fail, getCatalog: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail, respondQuote: fail, raiseSos: fail, respondExtension: fail, liveLocation: fail, pinHome: fail };
+  return { getHomes: fail, getCatalog: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail, nowAvailability: fail, retryNowSearch: fail, moveNowToSlot: fail, respondQuote: fail, raiseSos: fail, respondExtension: fail, liveLocation: fail, pinHome: fail };
 }

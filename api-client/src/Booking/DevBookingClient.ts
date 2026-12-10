@@ -11,7 +11,7 @@ const OPEN: CaseStatus[] = ['new', 'triaged', 'inspection_booked', 'scheduled'];
  * Applies the same rules as book_case() on the server so screens behave the same.
  */
 /** The demo jobs are always one visit with no request for another day. */
-const SINGLE_VISIT = { visitNo: 1, nextVisit: null, late: false, extension: null } as const;
+const SINGLE_VISIT = { visitNo: 1, nextVisit: null, late: false, extension: null, searchExpired: false } as const;
 
 export function createDevBookingClient({
   storage,
@@ -156,6 +156,9 @@ export function createDevBookingClient({
     },
     // The demo has no map positions: the tracking card shows its "waiting for location" state.
     respondExtension: () => Promise.reject(new BookingError('not_found')),
+    nowAvailability: async () => 'available',
+    retryNowSearch: async () => undefined,
+    moveNowToSlot: () => Promise.reject(new BookingError('not_found')),
     liveLocation: async () => null,
     pinHome: async () => undefined,
     // Simulated matching for "now" bookings: searching for 8 s, then a demo pro moves along.

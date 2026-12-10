@@ -118,6 +118,7 @@ export type BookingErrorCode =
   | 'too_many_visits'
   | 'extension_expired'
   | 'too_early'
+  | 'no_expert_nearby'
   | 'network'
   | 'not_configured'
   | 'unknown';
@@ -149,6 +150,7 @@ const SERVER_CODES: readonly BookingErrorCode[] = [
   'too_many_visits',
   'extension_expired',
   'too_early',
+  'no_expert_nearby',
 ];
 
 export class BookingError extends Error {
@@ -182,6 +184,12 @@ export interface BookingClient {
   cancel(id: string): Promise<void>;
   /** Live job of a booking (matching and the pro's progress), or null if no job yet. Poll it. */
   liveStatus(caseId: string): Promise<LiveStatus | null>;
+  /** Can an expert come now to this home? (Instant Quick Fix only.) */
+  nowAvailability(homeId: string, trade: Trade): Promise<NowAvailability>;
+  /** After the search ran out: look again. Fails with no_expert_nearby when nobody is free. */
+  retryNowSearch(caseId: string): Promise<void>;
+  /** After the search ran out (or while it runs): book the same job for a time slot instead. */
+  moveNowToSlot(caseId: string, slotStart: string): Promise<void>;
   /** Approve (visit fee waived, the quote is the bill) or decline (only the visit fee is due) a quote. */
   respondQuote(caseId: string, approve: boolean): Promise<void>;
   /** Ask the Fixzeo safety team for help on a live job. Returns the SOS id; pressing again soon returns the same one. */
@@ -228,7 +236,12 @@ export interface LiveStatus {
   late: boolean;
   /** The expert asked for another day and is waiting for the customer's answer. */
   extension: ExtensionRequest | null;
+  /** An instant booking nobody accepted in time: no more experts are alerted until the customer chooses. */
+  searchExpired: boolean;
 }
+
+/** Whether "now" can work for a home and trade, checked before booking. */
+export type NowAvailability = 'available' | 'closed' | 'no_service_area' | 'no_expert_nearby';
 
 export type ExtensionReason = 'more_work_found' | 'waiting_for_material' | 'bigger_than_quoted' | 'drying_time' | 'other';
 
