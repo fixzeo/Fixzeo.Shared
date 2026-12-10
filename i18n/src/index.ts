@@ -5,11 +5,12 @@ import { initReactI18next, useTranslation } from 'react-i18next';
 
 import { englishStrings } from './EnglishStrings';
 import { hindiStrings } from './HindiStrings';
+import { teluguStrings } from './TeluguStrings';
 
-export const LANGUAGES = ['en', 'hi'] as const;
+export const LANGUAGES = ['en', 'hi', 'te'] as const;
 export type Language = (typeof LANGUAGES)[number];
 
-export const LANGUAGE_LABELS: Record<Language, string> = { en: 'English', hi: 'हिन्दी' };
+export const LANGUAGE_LABELS: Record<Language, string> = { en: 'English', hi: 'हिन्दी', te: 'తెలుగు' };
 
 declare module 'i18next' {
   interface CustomTypeOptions {
@@ -22,7 +23,7 @@ function isLanguage(value: unknown): value is Language {
   return typeof value === 'string' && (LANGUAGES as readonly string[]).includes(value);
 }
 
-/** Phone language if we support it, otherwise English. */
+/** Phone language if we support it, otherwise English (as Uber does: no language screen). */
 export function detectDeviceLanguage(): Language {
   const code = getLocales()[0]?.languageCode;
   return isLanguage(code) ? code : 'en';
@@ -35,7 +36,7 @@ export function initI18n(options: { language?: Language; onLanguageChange?: (lan
   persist = options.onLanguageChange;
   if (!i18n.isInitialized) {
     void i18n.use(initReactI18next).init({
-      resources: { en: { translation: englishStrings }, hi: { translation: hindiStrings } },
+      resources: { en: { translation: englishStrings }, hi: { translation: hindiStrings }, te: { translation: teluguStrings } },
       lng: options.language ?? detectDeviceLanguage(),
       fallbackLng: 'en',
       supportedLngs: [...LANGUAGES],

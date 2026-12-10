@@ -1,4 +1,4 @@
-/** English strings. The Hindi file must have exactly the same keys (enforced by TypeScript). */
+/** English strings. The Hindi and Telugu files must have exactly the same keys (enforced by TypeScript). */
 export const englishStrings = {
   common: {
     back: 'Back',

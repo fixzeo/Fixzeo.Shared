@@ -22,7 +22,7 @@ import { initI18n, isLanguage, setLanguage, useTranslation } from '@fixzeo/i18n'
 import { AppText, Button, ThemeProvider, useAppFonts, useTheme } from '@fixzeo/ui';
 import { Redirect, SplashScreen, Stack, usePathname, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { createContext, use, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, use, useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -37,13 +37,6 @@ initI18n({ onLanguageChange: (lang) => void storage.setItem(LANGUAGE_KEY, lang) 
 
 const RoleContext = createContext<AppRole>('customer');
 export const useAppRole = () => use(RoleContext);
-
-/** Whether the person has picked a language yet (asked once, on the very first launch). */
-const LanguageChosenContext = createContext<{ chosen: boolean; markChosen: () => void }>({
-  chosen: true,
-  markChosen: () => undefined,
-});
-export const useLanguageChoice = () => use(LanguageChosenContext);
 
 export interface BackendEnv {
   supabaseUrl?: string;
@@ -107,21 +100,18 @@ function RootNavigator() {
   const { status } = useAuth();
   const { colors, isDark } = useTheme();
   const [languageLoaded, setLanguageLoaded] = useState(false);
-  const [languageChosen, setLanguageChosen] = useState(false);
 
+  // No language screen: the app starts in the phone's language (see initI18n) unless the person
+  // picked one in the app before, which is saved and wins.
   useEffect(() => {
     storage
       .getItem(LANGUAGE_KEY)
       .then((saved) => {
-        if (isLanguage(saved)) {
-          setLanguage(saved);
-          setLanguageChosen(true);
-        }
+        if (isLanguage(saved)) setLanguage(saved);
       })
       .catch(() => undefined)
       .finally(() => setLanguageLoaded(true));
   }, []);
-  const languageChoice = useMemo(() => ({ chosen: languageChosen, markChosen: () => setLanguageChosen(true) }), [languageChosen]);
 
   const fontsReady = useAppFonts();
   const ready = languageLoaded && fontsReady && status !== 'loading';
@@ -132,7 +122,7 @@ function RootNavigator() {
   if (!ready) return null;
 
   return (
-    <LanguageChosenContext value={languageChoice}>
+    <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
         <Stack.Screen name="index" />
@@ -140,7 +130,7 @@ function RootNavigator() {
         <Stack.Screen name="onboarding" />
         <Stack.Screen name="(app)" />
       </Stack>
-    </LanguageChosenContext>
+    </>
   );
 }
 
@@ -156,11 +146,8 @@ type Destination = { kind: 'href'; href: Href } | { kind: 'loading' } | { kind: 
  */
 function useDestination(area: 'auth' | 'onboarding' | 'app'): Destination {
   const { status, accountStatus, onboardingStep } = useAuth();
-  const { chosen: languageChosen } = useLanguageChoice();
   const pathname = usePathname();
   if (status === 'signedOut') {
-    // Very first launch: pick a language before anything else.
-    if (!languageChosen) return pathname === '/language' ? { kind: 'here' } : { kind: 'href', href: '/language' };
     return area === 'auth' ? { kind: 'here' } : { kind: 'href', href: '/welcome' };
   }
   if (accountStatus === 'error') return { kind: 'error' };
@@ -210,7 +197,6 @@ export function AuthStack() {
   return (
     <Gate area="auth">
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
-        <Stack.Screen name="language" />
         <Stack.Screen name="welcome" />
         <Stack.Screen name="login" />
         <Stack.Screen name="otp" />

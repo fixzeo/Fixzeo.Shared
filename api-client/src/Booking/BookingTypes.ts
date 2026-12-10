@@ -2,10 +2,11 @@ import type { CaseStatus, CityTier, JobType, Trade } from '@fixzeo/shared';
 
 import type { GeoPoint } from './Geo';
 
-/** Text in both app languages, as stored in the catalogue. */
+/** Catalogue text by app language. Languages without their own text (Telugu, for now) show English. */
 export interface LocalText {
   en: string;
   hi: string;
+  te?: string;
 }
 
 export interface CatalogService {

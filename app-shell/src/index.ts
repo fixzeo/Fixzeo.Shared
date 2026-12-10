@@ -4,7 +4,6 @@ export { CustomerTabs } from './Navigation/CustomerTabs';
 export { TopBar } from './Components/TopBar';
 
 // Sign-up and sign-in
-export { LanguageScreen } from './Screens/LanguageScreen';
 export { WelcomeScreen } from './Screens/WelcomeScreen';
 export { PhoneScreen } from './Screens/PhoneScreen';
 export { OtpScreen } from './Screens/OtpScreen';
