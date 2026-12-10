@@ -262,6 +262,10 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
         }),
       ) as Promise<string>;
     },
+    async mostBookedServices() {
+      const rows = (await run(supabase.rpc('most_booked_services', { p_days: 30, p_limit: 8 }))) as { service_id: string }[] | null;
+      return (rows ?? []).map((r) => r.service_id);
+    },
     async nowAvailability(homeId, trade) {
       return (await run(supabase.rpc('now_availability', { p_home_id: homeId, p_trade: trade }))) as NowAvailability;
     },
@@ -302,5 +306,5 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
 /** Used in release builds without a backend: every call fails clearly. */
 export function createUnconfiguredBookingClient(): BookingClient {
   const fail = () => Promise.reject(new BookingError('not_configured'));
-  return { getHomes: fail, getCatalog: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail, nowAvailability: fail, retryNowSearch: fail, moveNowToSlot: fail, respondQuote: fail, raiseSos: fail, respondExtension: fail, liveLocation: fail, pinHome: fail };
+  return { getHomes: fail, getCatalog: fail, mostBookedServices: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail, nowAvailability: fail, retryNowSearch: fail, moveNowToSlot: fail, respondQuote: fail, raiseSos: fail, respondExtension: fail, liveLocation: fail, pinHome: fail };
 }

@@ -156,6 +156,8 @@ export function createDevBookingClient({
     },
     // The demo has no map positions: the tracking card shows its "waiting for location" state.
     respondExtension: () => Promise.reject(new BookingError('not_found')),
+    // One demo customer is too few to rank: Home shows its hand-picked list instead.
+    mostBookedServices: async () => [],
     nowAvailability: async () => 'available',
     retryNowSearch: async () => undefined,
     moveNowToSlot: () => Promise.reject(new BookingError('not_found')),

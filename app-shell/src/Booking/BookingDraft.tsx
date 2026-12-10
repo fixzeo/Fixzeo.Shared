@@ -42,6 +42,8 @@ interface BookingDraftValue {
   homes: HomeSummary[];
   home: HomeSummary | null;
   catalog: CatalogService[];
+  /** Ids of the services booked most lately, most booked first (empty if unknown). */
+  mostBookedIds: string[];
   /** Bookable trades that have visible services (all of them if the catalogue could not load). */
   trades: BookableTrade[];
   /** Homes and prices are loading for the first time. */
@@ -70,6 +72,7 @@ interface BookingDraftValue {
 }
 
 const Ctx = createContext<BookingDraftValue | null>(null);
+const NO_IDS: string[] = [];
 
 /**
  * Booking in progress, shared by the booking screens, plus the customer's homes and the prices
@@ -81,11 +84,14 @@ export function BookingDraftProvider({ children }: { children: ReactNode }) {
   const data = useBookingQuery(async (client) => {
     const homes = await client.getHomes();
     const tier = homes[0]?.cityTier ?? 2;
-    return { homes, catalog: await client.getCatalog(tier) };
+    // The ranking is a nice-to-have: if it fails, Home falls back to its hand-picked list.
+    const [catalog, mostBookedIds] = await Promise.all([client.getCatalog(tier), client.mostBookedServices().catch(() => [])]);
+    return { homes, catalog, mostBookedIds };
   }, []);
 
   const homes = data.data?.homes ?? [];
   const catalog = data.data?.catalog ?? [];
+  const mostBookedIds = data.data?.mostBookedIds ?? NO_IDS;
   const home = homes.find((h) => h.id === draft.homeId) ?? homes[0] ?? null;
 
   const startQuickFix = useCallback((trade: BookableTrade) => {
@@ -156,6 +162,7 @@ export function BookingDraftProvider({ children }: { children: ReactNode }) {
       homes,
       home,
       catalog,
+      mostBookedIds,
       trades,
       loading: data.loading && !data.data,
       error: data.error,
@@ -175,7 +182,7 @@ export function BookingDraftProvider({ children }: { children: ReactNode }) {
       total,
       meetsMinimum: draft.mode === 'problem' || (total ?? 0) >= MIN_BOOKING_PAISE,
     };
-  }, [draft, homes, home, catalog, data.loading, data.data, data.error, data.reload, startQuickFix, startProblem, setTrade, setQuantity, setDescription, setSlot, setNow, startWithService, setHome, reset]);
+  }, [draft, homes, home, catalog, mostBookedIds, data.loading, data.data, data.error, data.reload, startQuickFix, startProblem, setTrade, setQuantity, setDescription, setSlot, setNow, startWithService, setHome, reset]);
 
   return <Ctx value={value}>{children}</Ctx>;
 }

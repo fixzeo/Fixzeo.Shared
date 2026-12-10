@@ -126,6 +126,8 @@ export const hindiStrings: Strings = {
       monsoonBody: 'दीवार में सीलन या छत से रिसाव? अगली बारिश से पहले ठीक कराएँ।',
       monsoonCta: 'लीक रिपेयर बुक करें',
     },
+    mostBooked: 'सबसे ज़्यादा बुक की गई सेवाएँ',
+    recommended: 'आपके लिए सुझाई गई सेवाएँ',
     popular: 'लोकप्रिय सर्विस',
     more: 'और',
     promiseVerified: 'वेरिफ़ाइड एक्सपर्ट',

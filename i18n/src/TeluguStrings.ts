@@ -126,6 +126,8 @@ export const teluguStrings: Strings = {
       monsoonBody: 'గోడలకు తేమ లేదా పైకప్పు లీక్ అవుతోందా? తర్వాతి వర్షానికి ముందే సరిచేయించండి.',
       monsoonCta: 'లీక్ రిపేర్ బుక్ చేయండి',
     },
+    mostBooked: 'ఎక్కువగా బుక్ చేసిన సర్వీసులు',
+    recommended: 'సిఫార్సు చేసిన సర్వీసులు',
     popular: 'పాపులర్ సర్వీసులు',
     more: 'ఇంకా',
     promiseVerified: 'వెరిఫైడ్ ఎక్స్‌పర్ట్‌లు',

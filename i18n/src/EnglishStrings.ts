@@ -121,6 +121,8 @@ export const englishStrings = {
       monsoonBody: 'Damp walls or a leaking roof? Fix it before the next rain.',
       monsoonCta: 'Book leak repair',
     },
+    mostBooked: 'Most booked services',
+    recommended: 'Recommended services',
     popular: 'Popular services',
     more: 'More',
     promiseVerified: 'Verified experts',

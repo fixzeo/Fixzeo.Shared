@@ -185,6 +185,8 @@ export interface BookingClient {
   cancel(id: string): Promise<void>;
   /** Live job of a booking (matching and the pro's progress), or null if no job yet. Poll it. */
   liveStatus(caseId: string): Promise<LiveStatus | null>;
+  /** Ids of the services booked most in the last 30 days, most booked first (at most 8). */
+  mostBookedServices(): Promise<string[]>;
   /** Can an expert come now to this home? (Instant Quick Fix only.) */
   nowAvailability(homeId: string, trade: Trade): Promise<NowAvailability>;
   /** After the search ran out: look again. Fails with no_expert_nearby when nobody is free. */
