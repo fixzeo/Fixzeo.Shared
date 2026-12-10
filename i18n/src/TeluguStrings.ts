@@ -17,11 +17,9 @@ export const teluguStrings: Strings = {
   },
   welcome: {
     customer: {
-      tagline: 'మీ డిజిటల్ ఇల్లు',
       cta: 'మొదలుపెట్టండి',
     },
     pro: {
-      tagline: 'స్థిరమైన పని. న్యాయమైన చెల్లింపు.',
       cta: 'లాగిన్ / చేరండి',
     },
     haveAccount: 'నాకు ఇప్పటికే అకౌంట్ ఉంది',

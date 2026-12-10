@@ -12,11 +12,9 @@ export const englishStrings = {
   },
   welcome: {
     customer: {
-      tagline: 'Your digital home',
       cta: 'Get started',
     },
     pro: {
-      tagline: 'Steady work. Fair pay.',
       cta: 'Login / Join',
     },
     haveAccount: 'I already have an account',

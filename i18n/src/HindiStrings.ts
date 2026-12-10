@@ -17,11 +17,9 @@ export const hindiStrings: Strings = {
   },
   welcome: {
     customer: {
-      tagline: 'आपका डिजिटल घर',
       cta: 'शुरू करें',
     },
     pro: {
-      tagline: 'पक्का काम, सही कमाई',
       cta: 'लॉगिन / जुड़ें',
     },
     haveAccount: 'मेरा पहले से अकाउंट है',
