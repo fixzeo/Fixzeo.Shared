@@ -10,6 +10,9 @@ const OPEN: CaseStatus[] = ['new', 'triaged', 'inspection_booked', 'scheduled'];
  * Development-only bookings, kept in local storage next to the dev auth account.
  * Applies the same rules as book_case() on the server so screens behave the same.
  */
+/** The demo jobs are always one visit with no request for another day. */
+const SINGLE_VISIT = { visitNo: 1, nextVisit: null, late: false, extension: null } as const;
+
 export function createDevBookingClient({
   storage,
   latencyMs = 400,
@@ -152,6 +155,7 @@ export function createDevBookingClient({
       return `sos-${jobId}`;
     },
     // The demo has no map positions: the tracking card shows its "waiting for location" state.
+    respondExtension: () => Promise.reject(new BookingError('not_found')),
     liveLocation: async () => null,
     pinHome: async () => undefined,
     // Simulated matching for "now" bookings: searching for 8 s, then a demo pro moves along.
@@ -162,7 +166,7 @@ export function createDevBookingClient({
       const elapsed = (Date.now() - t0) / 1000;
       const at = (s: number) => new Date(t0 + s * 1000).toISOString();
       if (found.status === 'cancelled') {
-        return { jobId: caseId, status: 'cancelled', searchStartedAt: at(0), prosAlerted: 3, startCode: null, pro: null, times: {} };
+        return { jobId: caseId, status: 'cancelled', searchStartedAt: at(0), prosAlerted: 3, startCode: null, pro: null, times: {}, ...SINGLE_VISIT };
       }
       const status = elapsed < 8 ? 'requested' : elapsed < 20 ? 'accepted' : 'en_route';
       return {
@@ -173,6 +177,7 @@ export function createDevBookingClient({
         startCode: status === 'requested' ? null : '4821',
         pro: status === 'requested' ? null : { name: 'Ramesh Kumar (demo)', level: 3, jobsDone: 128 },
         times: status === 'requested' ? {} : status === 'accepted' ? { accepted: at(8) } : { accepted: at(8), en_route: at(20) },
+        ...SINGLE_VISIT,
       };
     },
   };

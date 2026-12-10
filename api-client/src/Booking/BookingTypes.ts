@@ -112,6 +112,12 @@ export type BookingErrorCode =
   | 'sos_open'
   | 'sos_not_live'
   | 'invalid_location'
+  | 'invalid_extension'
+  | 'pro_busy_in_slot'
+  | 'multi_day_limit'
+  | 'too_many_visits'
+  | 'extension_expired'
+  | 'too_early'
   | 'network'
   | 'not_configured'
   | 'unknown';
@@ -137,6 +143,12 @@ const SERVER_CODES: readonly BookingErrorCode[] = [
   'sos_open',
   'sos_not_live',
   'invalid_location',
+  'invalid_extension',
+  'pro_busy_in_slot',
+  'multi_day_limit',
+  'too_many_visits',
+  'extension_expired',
+  'too_early',
 ];
 
 export class BookingError extends Error {
@@ -174,6 +186,8 @@ export interface BookingClient {
   respondQuote(caseId: string, approve: boolean): Promise<void>;
   /** Ask the Fixzeo safety team for help on a live job. Returns the SOS id; pressing again soon returns the same one. */
   raiseSos(jobId: string, where: DeviceLocation | null): Promise<string>;
+  /** Approve or decline the expert's request for another day. */
+  respondExtension(extensionId: string, approve: boolean): Promise<void>;
   /** Where the expert is (while on the way) and where the home is pinned, for the tracking map. Null if the job is not this customer's. */
   liveLocation(jobId: string): Promise<LiveLocation | null>;
   /** Pin one of the customer's homes on the map (used when an older address has no pin). */
@@ -206,6 +220,42 @@ export interface LiveStatus {
   startCode: string | null;
   pro: { name: string; level: number; jobsDone: number } | null;
   times: Partial<Record<'accepted' | 'en_route' | 'arrived' | 'started' | 'work_done', string>>;
+  /** 1 for the first visit; 2+ when the job runs over more days. Times above are for this visit. */
+  visitNo: number;
+  /** The booked time of this visit when it is a later day (or a handed-over job). */
+  nextVisit: { start: string; end: string | null } | null;
+  /** The expert has not left 30 minutes after the visit's slot started. */
+  late: boolean;
+  /** The expert asked for another day and is waiting for the customer's answer. */
+  extension: ExtensionRequest | null;
+}
+
+export type ExtensionReason = 'more_work_found' | 'waiting_for_material' | 'bigger_than_quoted' | 'drying_time' | 'other';
+
+export const EXTENSION_REASONS: readonly ExtensionReason[] = [
+  'more_work_found',
+  'waiting_for_material',
+  'bigger_than_quoted',
+  'drying_time',
+  'other',
+];
+
+/** A pro's request for another visit, as the customer sees it. */
+export interface ExtensionRequest {
+  id: string;
+  reason: ExtensionReason;
+  /** What was done so far, and what is left, in the pro's words. */
+  done: string;
+  left: string;
+  slotStart: string;
+  slotEnd: string;
+}
+
+export interface ExtensionInput {
+  reason: ExtensionReason;
+  done: string;
+  left: string;
+  slotStart: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -254,6 +304,12 @@ export interface ProJob {
   items: OfferItem[];
   /** The quote sent for this job, or null. */
   quote: { items: QuoteLine[]; totalPaise: number; note: string | null } | null;
+  /** 1 for the first visit; 2+ on later days. For a later day, slotStart is that visit's slot. */
+  visitNo: number;
+  /** The latest request for another day on this visit, if it is waiting or was declined. */
+  extension: { id: string; status: 'pending' | 'declined'; slotStart: string } | null;
+  /** Notes from the last approved request: what was done and what is left. */
+  handover: { done: string; left: string } | null;
 }
 
 /** A service the pro may put on a quote, with the price range the server accepts. */
@@ -300,6 +356,8 @@ export interface ProClient {
   raiseSos(jobId: string, where: DeviceLocation | null): Promise<string>;
   /** Share the phone's position while on an accepted or on-the-way job; ignored at other times. */
   pingLocation(where: DeviceLocation): Promise<void>;
+  /** Ask the customer for another visit (the job runs over more than one day). Returns the request id. */
+  requestExtension(jobId: string, input: ExtensionInput): Promise<string>;
 }
 
 /** Random UUID v4. Uses the platform's crypto when present. */

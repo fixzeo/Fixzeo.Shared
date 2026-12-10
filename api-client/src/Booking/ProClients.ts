@@ -86,6 +86,9 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
         quote_total_paise: number | null;
         quote_note: string | null;
         quote: (RawItem & { service_id: string; unit_price_paise: number })[];
+        visit_no: number;
+        extension: { id: string; status: 'pending' | 'declined'; slot_start: string } | null;
+        handover: { done: string; left: string } | null;
       }[];
       return (raw ?? []).map<ProJob>((j) => ({
         jobId: j.job_id,
@@ -113,6 +116,9 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
                 })),
               }
             : null,
+        visitNo: j.visit_no ?? 1,
+        extension: j.extension ? { id: j.extension.id, status: j.extension.status, slotStart: j.extension.slot_start } : null,
+        handover: j.handover,
       }));
     },
 
@@ -159,6 +165,17 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
           p_lat: where?.lat ?? null,
           p_lng: where?.lng ?? null,
           p_accuracy_m: where?.accuracyM == null ? null : Math.round(where.accuracyM),
+        }),
+      ) as Promise<string>;
+    },
+    async requestExtension(jobId, input) {
+      return run(
+        supabase.rpc('request_extension', {
+          p_job_id: jobId,
+          p_reason: input.reason,
+          p_done: input.done,
+          p_left: input.left,
+          p_slot_start: input.slotStart,
         }),
       ) as Promise<string>;
     },
@@ -209,6 +226,7 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
     submitQuote: () => Promise.reject(new BookingError('not_found')),
     raiseSos: () => Promise.reject(new BookingError('sos_not_live')),
     pingLocation: async () => undefined,
+    requestExtension: () => Promise.reject(new BookingError('not_found')),
   };
 }
 
@@ -227,5 +245,6 @@ export function createUnconfiguredProClient(): ProClient {
     submitQuote: fail,
     raiseSos: fail,
     pingLocation: fail,
+    requestExtension: fail,
   };
 }
