@@ -9,11 +9,12 @@ import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'rea
 import { formatSlotTime, getLocalizedText } from './BookingFormatters';
 
 const TRADE_TINTS: Record<Trade, keyof Theme['tints']> = {
-  plumbing: 'coral',
-  electrical: 'apricot',
-  carpentry: 'peach',
-  waterproofing: 'rose',
-  cleaning: 'blush',
+  plumbing: 'teal',
+  electrical: 'amber',
+  carpentry: 'orange',
+  waterproofing: 'blue',
+  cleaning: 'green',
+  furniture_assembly: 'purple',
 };
 
 /** The trade's category colours: a soft tile and a matching icon colour. */
@@ -21,8 +22,23 @@ export function useTradeTint(trade: Trade) {
   return useTheme().tints[TRADE_TINTS[trade]];
 }
 
-/** The trade's illustration on its category tint (rounded square, or a circle with `round`); `filled` marks it selected. */
-export function TradeIcon({ trade, size = 48, filled = false, round = false }: { trade: Trade; size?: number; filled?: boolean; round?: boolean }) {
+/**
+ * The trade's illustration on its category tint (rounded square, or a circle with `round`); `filled` marks it selected.
+ * `navy` shows the trade's single bold object on a brand-navy tile instead of its scene.
+ */
+export function TradeIcon({
+  trade,
+  size = 48,
+  filled = false,
+  round = false,
+  navy = false,
+}: {
+  trade: Trade;
+  size?: number;
+  filled?: boolean;
+  round?: boolean;
+  navy?: boolean;
+}) {
   const { colors } = useTheme();
   const tint = useTradeTint(trade);
   return (
@@ -34,13 +50,13 @@ export function TradeIcon({ trade, size = 48, filled = false, round = false }: {
           height: size,
           borderRadius: round ? size / 2 : Math.round(size * 0.28),
           overflow: 'hidden',
-          backgroundColor: filled ? colors.primarySoft : tint.bg,
+          backgroundColor: navy ? colors.primary : filled ? colors.primarySoft : tint.bg,
           borderWidth: filled ? 2 : 0,
           borderColor: colors.primary,
         },
       ]}
     >
-      <ServiceArt kind={trade} size={Math.round(size * (round ? 0.86 : 0.96))} />
+      <ServiceArt kind={trade} size={Math.round(size * (navy ? 0.8 : round ? 0.86 : 0.96))} onNavy={navy} />
     </View>
   );
 }

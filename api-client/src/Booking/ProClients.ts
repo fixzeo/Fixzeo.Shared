@@ -1,9 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Trade } from '@fixzeo/shared';
+import type { CaseStatus, JobType, Trade } from '@fixzeo/shared';
 
 import type { KeyValueStorage, Session } from '../Auth/AuthTypes';
 import { runSupabaseQuery as run } from './SupabaseBookingClient';
-import { BookingError, type JobOffer, type OfferItem, type ProClient, type ProJob, type ProProfile } from './BookingTypes';
+import { BookingError, type JobOffer, type OfferItem, type ProClient, type ProJob, type ProProfile, type QuoteOption } from './BookingTypes';
 
 interface RawItem {
   name_en: string;
@@ -74,6 +74,8 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
         job_id: string;
         status: ProJob['status'];
         trade: Trade;
+        job_type: JobType;
+        case_status: CaseStatus;
         requested_now: boolean;
         slot_start: string | null;
         estimate_paise: number | null;
@@ -81,11 +83,16 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
         customer_name: string;
         address: string;
         items: RawItem[];
+        quote_total_paise: number | null;
+        quote_note: string | null;
+        quote: (RawItem & { service_id: string; unit_price_paise: number })[];
       }[];
       return (raw ?? []).map<ProJob>((j) => ({
         jobId: j.job_id,
         status: j.status,
         trade: j.trade,
+        jobType: j.job_type,
+        caseStatus: j.case_status,
         requestedNow: j.requested_now,
         slotStart: j.slot_start,
         estimatePaise: j.estimate_paise,
@@ -93,11 +100,76 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
         customerName: j.customer_name,
         address: j.address,
         items: toItems(j.items),
+        quote:
+          j.quote_total_paise != null
+            ? {
+                totalPaise: j.quote_total_paise,
+                note: j.quote_note,
+                items: j.quote.map((q) => ({
+                  serviceId: q.service_id,
+                  name: { en: q.name_en, hi: q.name_hi },
+                  quantity: q.quantity,
+                  unitPricePaise: q.unit_price_paise,
+                })),
+              }
+            : null,
       }));
     },
 
     async advance(jobId, to, code) {
       await run(supabase.rpc('advance_job', { p_job_id: jobId, p_to: to, p_code: code ?? null }));
+    },
+
+    async quoteOptions(jobId) {
+      const raw = (await run(supabase.rpc('pro_quote_options', { p_job_id: jobId }))) as {
+        service_id: string;
+        code: string;
+        job_type: JobType;
+        name_en: string;
+        name_hi: string;
+        category_en: string | null;
+        category_hi: string | null;
+        min_paise: number;
+        max_paise: number;
+      }[];
+      return (raw ?? []).map<QuoteOption>((o) => ({
+        serviceId: o.service_id,
+        code: o.code,
+        jobType: o.job_type,
+        name: { en: o.name_en, hi: o.name_hi },
+        category: o.category_en ? { en: o.category_en, hi: o.category_hi ?? o.category_en } : null,
+        minPaise: o.min_paise,
+        maxPaise: o.max_paise,
+      }));
+    },
+
+    async submitQuote(jobId, items, note) {
+      await run(
+        supabase.rpc('submit_quote', {
+          p_job_id: jobId,
+          p_items: items.map((i) => ({ service_id: i.serviceId, quantity: i.quantity, unit_price_paise: i.unitPricePaise })),
+          p_note: note,
+        }),
+      );
+    },
+    async raiseSos(jobId, where) {
+      return run(
+        supabase.rpc('raise_sos', {
+          p_job_id: jobId,
+          p_lat: where?.lat ?? null,
+          p_lng: where?.lng ?? null,
+          p_accuracy_m: where?.accuracyM == null ? null : Math.round(where.accuracyM),
+        }),
+      ) as Promise<string>;
+    },
+    async pingLocation(where) {
+      await run(
+        supabase.rpc('pro_ping_location', {
+          p_lat: where.lat,
+          p_lng: where.lng,
+          p_accuracy_m: where.accuracyM == null ? null : Math.round(where.accuracyM),
+        }),
+      );
     },
   };
 }
@@ -133,6 +205,10 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
     decline: async () => undefined,
     jobs: async () => [],
     advance: () => Promise.reject(new BookingError('not_found')),
+    quoteOptions: () => Promise.reject(new BookingError('not_found')),
+    submitQuote: () => Promise.reject(new BookingError('not_found')),
+    raiseSos: () => Promise.reject(new BookingError('sos_not_live')),
+    pingLocation: async () => undefined,
   };
 }
 
@@ -147,5 +223,9 @@ export function createUnconfiguredProClient(): ProClient {
     decline: fail,
     jobs: fail,
     advance: fail,
+    quoteOptions: fail,
+    submitQuote: fail,
+    raiseSos: fail,
+    pingLocation: fail,
   };
 }

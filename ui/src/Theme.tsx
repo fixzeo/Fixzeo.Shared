@@ -41,7 +41,7 @@ function buildTheme(name: ThemeName): Theme {
 const ThemeContext = createContext<Theme | null>(null);
 
 interface ThemeProviderProps {
-  /** Theme to use. Default: the light coral-on-grey brand theme. */
+  /** Theme to use. Default: the light navy-on-white brand theme. */
   forced?: ThemeName;
   /** Follow the phone's light/dark setting instead (only when `forced` is not set). */
   followSystem?: boolean;

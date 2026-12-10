@@ -1,30 +1,8 @@
 import { isBookableSlot, MIN_BOOKING_PAISE, type CaseStatus, type Trade } from '@fixzeo/shared';
 
 import type { KeyValueStorage, NewHome, Session } from '../Auth/AuthTypes';
-import { BookingError, type Booking, type BookingClient, type CatalogService, type HomeSummary } from './BookingTypes';
-
-/** A small slice of the seed rate card (tier-2 prices), enough to try every screen offline. */
-const DEV_CATALOG: CatalogService[] = [
-  ['tap_repair', 'plumbing', 'quick_fix', 'Tap repair / replace', 'नल रिपेयर / बदलना', 99],
-  ['basin_blockage', 'plumbing', 'quick_fix', 'Basin / sink blockage', 'बेसिन / सिंक जाम', 199],
-  ['toilet_blockage', 'plumbing', 'quick_fix', 'Toilet blockage', 'टॉयलेट जाम', 299],
-  ['plumbing_diagnosis', 'plumbing', 'diagnose_and_fix', 'Plumbing / pressure diagnosis', 'प्लंबिंग / प्रेशर जांच', 249],
-  ['ceiling_fan_repair', 'electrical', 'quick_fix', 'Ceiling fan repair', 'छत का पंखा रिपेयर', 149],
-  ['switch_socket_replace', 'electrical', 'quick_fix', 'Switch / socket replace', 'स्विच / सॉकेट बदलना', 79],
-  ['electrical_health_check', 'electrical', 'diagnose_and_fix', 'Electrical Health Check', 'बिजली हेल्थ चेक', 249],
-  ['door_lock_install', 'carpentry', 'quick_fix', 'Door lock install', 'दरवाज़े का ताला लगाना', 199],
-  ['shelf_install', 'carpentry', 'quick_fix', 'Shelf install', 'शेल्फ़ लगाना', 149],
-  ['grout_refill', 'waterproofing', 'quick_fix', 'Grout re-fill', 'टाइल के जोड़ भरना', 299],
-  ['leak_detective_visit', 'waterproofing', 'diagnose_and_fix', 'Leak Detective visit', 'लीक डिटेक्टिव विज़िट', 299],
-].map(([code, trade, jobType, en, hi, rupees]) => ({
-  id: `dev-${code}`,
-  code: code as string,
-  trade: trade as Trade,
-  jobType: jobType as CatalogService['jobType'],
-  name: { en: en as string, hi: hi as string },
-  unit: null,
-  pricePaise: (rupees as number) * 100,
-}));
+import { BookingError, type Booking, type BookingClient, type HomeSummary } from './BookingTypes';
+import { getDevCatalog } from './DevCatalog';
 
 const OPEN: CaseStatus[] = ['new', 'triaged', 'inspection_booked', 'scheduled'];
 
@@ -72,9 +50,9 @@ export function createDevBookingClient({
       await wait();
       return homes();
     },
-    async getCatalog() {
+    async getCatalog(cityTier) {
       await wait();
-      return DEV_CATALOG;
+      return getDevCatalog(cityTier);
     },
     async listBookings() {
       await wait();
@@ -94,7 +72,7 @@ export function createDevBookingClient({
       if (!home) throw new BookingError('home_not_found');
       if (list.filter((x) => OPEN.includes(x.status)).length >= 5) throw new BookingError('too_many_open');
 
-      const lines = b.items.map((i) => ({ input: i, service: DEV_CATALOG.find((s) => s.id === i.serviceId) }));
+      const lines = b.items.map((i) => ({ input: i, service: getDevCatalog(2).find((s) => s.id === i.serviceId) }));
       const ids = new Set(b.items.map((i) => i.serviceId));
       if (
         b.items.length > 10 ||
@@ -136,6 +114,7 @@ export function createDevBookingClient({
           quantity: l.input.quantity,
           unitPricePaise: l.service!.pricePaise,
         })),
+        quote: null,
       };
       await writeBookings([booking, ...list]);
       return b.id;
@@ -148,6 +127,33 @@ export function createDevBookingClient({
       found.status = 'cancelled';
       await writeBookings(list);
     },
+    // Same rules as respond_quote(): only a waiting quote can be decided.
+    async respondQuote(caseId, approve) {
+      await wait();
+      const list = await readBookings();
+      const found = list.find((b) => b.id === caseId);
+      if (!found) throw new BookingError('not_found');
+      if (found.status !== 'quoted' || !found.quote) throw new BookingError('invalid_step');
+      const decidedAt = new Date().toISOString();
+      found.quote = { ...found.quote, decidedAt };
+      if (approve) {
+        found.status = 'approved';
+        found.estimatePaise = found.quote.totalPaise;
+      } else {
+        found.status = 'closed';
+        found.estimatePaise = found.items.reduce((sum, i) => sum + i.unitPricePaise * i.quantity, 0);
+      }
+      await writeBookings(list);
+    },
+    // No safety team without a backend: the demo booking accepts the press so the screens can be tried.
+    async raiseSos(jobId) {
+      await wait();
+      if (!(await readBookings()).some((b) => b.id === jobId)) throw new BookingError('sos_not_live');
+      return `sos-${jobId}`;
+    },
+    // The demo has no map positions: the tracking card shows its "waiting for location" state.
+    liveLocation: async () => null,
+    pinHome: async () => undefined,
     // Simulated matching for "now" bookings: searching for 8 s, then a demo pro moves along.
     async liveStatus(caseId) {
       const found = (await readBookings()).find((b) => b.id === caseId);

@@ -1,3 +1,5 @@
+import type { GeoPoint } from '../Booking/Geo';
+
 export type AppRole = 'customer' | 'pro';
 
 export interface Session {
@@ -43,6 +45,8 @@ export interface NewHome {
   addressLine: string;
   landmark?: string;
   pincode: string;
+  /** Map pin, when the person let the app read their location for this address. */
+  location?: GeoPoint;
 }
 
 /** What every auth backend (dev mock now, Supabase + MSG91 later) must provide. */

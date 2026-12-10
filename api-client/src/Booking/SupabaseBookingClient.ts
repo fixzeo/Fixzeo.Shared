@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CaseStatus, CityTier, JobType, Trade } from '@fixzeo/shared';
 
-import { BookingError, type Booking, type BookingClient, type CatalogService, type HomeSummary, type LiveStatus } from './BookingTypes';
+import { BookingError, type Booking, type BookingClient, type CatalogService, type HomeSummary, type JobStatus, type LiveStatus } from './BookingTypes';
+import { toGeography } from './Geo';
 
 export { run as runSupabaseQuery };
 
@@ -31,8 +32,24 @@ async function run<T>(promise: PromiseLike<{ data: T; error: ErrorLike | null }>
 const CASE_COLUMNS = `
   id, trade, job_type, status, description, slot_start, slot_end, requested_now, estimate_paise, created_at,
   home:homes(label, address_line),
-  items:case_items(service_id, quantity, unit_price_paise, service:services(name_en, name_hi))
+  items:case_items(service_id, quantity, unit_price_paise, service:services(name_en, name_hi)),
+  quote_total_paise, quote_note, quoted_at, quote_decided_at,
+  quote:quote_items(service_id, quantity, unit_price_paise, service:services(name_en, name_hi))
 `;
+
+type ItemRow = {
+  service_id: string;
+  quantity: number;
+  unit_price_paise: number;
+  service: { name_en: string; name_hi: string } | null;
+};
+
+const toItem = (i: ItemRow) => ({
+  serviceId: i.service_id,
+  quantity: i.quantity,
+  unitPricePaise: i.unit_price_paise,
+  name: { en: i.service?.name_en ?? '', hi: i.service?.name_hi ?? '' },
+});
 
 interface CaseRow {
   id: string;
@@ -46,12 +63,12 @@ interface CaseRow {
   estimate_paise: number | null;
   created_at: string;
   home: { label: string; address_line: string } | null;
-  items: {
-    service_id: string;
-    quantity: number;
-    unit_price_paise: number;
-    service: { name_en: string; name_hi: string } | null;
-  }[];
+  items: ItemRow[];
+  quote_total_paise: number | null;
+  quote_note: string | null;
+  quoted_at: string | null;
+  quote_decided_at: string | null;
+  quote: ItemRow[];
 }
 
 function toBooking(row: CaseRow): Booking {
@@ -67,12 +84,17 @@ function toBooking(row: CaseRow): Booking {
     estimatePaise: row.estimate_paise,
     createdAt: row.created_at,
     home: row.home ? { label: row.home.label, addressLine: row.home.address_line } : null,
-    items: row.items.map((i) => ({
-      serviceId: i.service_id,
-      quantity: i.quantity,
-      unitPricePaise: i.unit_price_paise,
-      name: { en: i.service?.name_en ?? '', hi: i.service?.name_hi ?? '' },
-    })),
+    items: row.items.map(toItem),
+    quote:
+      row.quoted_at && row.quote_total_paise != null
+        ? {
+            items: row.quote.map(toItem),
+            totalPaise: row.quote_total_paise,
+            note: row.quote_note,
+            quotedAt: row.quoted_at,
+            decidedAt: row.quote_decided_at,
+          }
+        : null,
   };
 }
 
@@ -110,7 +132,9 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
       const rows = await run(
         supabase
           .from('services')
-          .select('id, code, trade, job_type, name_en, name_hi, unit_en, unit_hi, prices:rate_card!inner(price_paise)')
+          .select(
+            'id, code, trade, job_type, name_en, name_hi, unit_en, unit_hi, description_en, description_hi, category:service_categories(code, name_en, name_hi, sort_order), prices:rate_card!inner(price_paise)',
+          )
           .eq('is_active', true)
           .eq('prices.city_tier', cityTier)
           .order('trade')
@@ -125,6 +149,9 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
         name_hi: string;
         unit_en: string | null;
         unit_hi: string | null;
+        description_en: string | null;
+        description_hi: string | null;
+        category: { code: string; name_en: string; name_hi: string; sort_order: number } | null;
         prices: { price_paise: number }[];
       }[]).map<CatalogService>((s) => ({
         id: s.id,
@@ -133,6 +160,8 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
         jobType: s.job_type,
         name: { en: s.name_en, hi: s.name_hi },
         unit: s.unit_en ? { en: s.unit_en, hi: s.unit_hi ?? s.unit_en } : null,
+        description: s.description_en ? { en: s.description_en, hi: s.description_hi ?? s.description_en } : null,
+        category: s.category ? { code: s.category.code, name: { en: s.category.name_en, hi: s.category.name_hi }, sortOrder: s.category.sort_order } : null,
         pricePaise: s.prices[0]?.price_paise ?? 0,
       }));
     },
@@ -199,11 +228,47 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
         times,
       };
     },
+
+    async respondQuote(caseId, approve) {
+      await run(supabase.rpc('respond_quote', { p_case_id: caseId, p_approve: approve }));
+    },
+    async raiseSos(jobId, where) {
+      return run(
+        supabase.rpc('raise_sos', {
+          p_job_id: jobId,
+          p_lat: where?.lat ?? null,
+          p_lng: where?.lng ?? null,
+          p_accuracy_m: where?.accuracyM == null ? null : Math.round(where.accuracyM),
+        }),
+      ) as Promise<string>;
+    },
+    async liveLocation(jobId) {
+      const rows = (await run(supabase.rpc('job_live_location', { p_job_id: jobId }))) as {
+        job_status: JobStatus;
+        home_id: string;
+        home_lat: number | null;
+        home_lng: number | null;
+        expert_lat: number | null;
+        expert_lng: number | null;
+        expert_at: string | null;
+      }[];
+      const r = rows[0];
+      if (!r) return null;
+      return {
+        jobStatus: r.job_status,
+        homeId: r.home_id,
+        home: r.home_lat != null && r.home_lng != null ? { lat: r.home_lat, lng: r.home_lng } : null,
+        expert: r.expert_lat != null && r.expert_lng != null && r.expert_at ? { lat: r.expert_lat, lng: r.expert_lng, at: r.expert_at } : null,
+      };
+    },
+    async pinHome(homeId, where) {
+      await run(supabase.from('homes').update({ location: toGeography(where) }).eq('id', homeId));
+    },
   };
 }
 
 /** Used in release builds without a backend: every call fails clearly. */
 export function createUnconfiguredBookingClient(): BookingClient {
   const fail = () => Promise.reject(new BookingError('not_configured'));
-  return { getHomes: fail, getCatalog: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail };
+  return { getHomes: fail, getCatalog: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail, respondQuote: fail, raiseSos: fail, liveLocation: fail, pinHome: fail };
 }

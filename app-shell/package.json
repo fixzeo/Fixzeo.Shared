@@ -16,6 +16,7 @@
   "peerDependencies": {
     "expo-constants": "*",
     "expo-router": "*",
+    "expo-location": "*",
     "expo-status-bar": "*",
     "lucide-react-native": "*",
     "react": "*",

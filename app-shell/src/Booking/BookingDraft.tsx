@@ -2,8 +2,11 @@ import { useBookingQuery, type CatalogService, type HomeSummary } from '@fixzeo/
 import { MIN_BOOKING_PAISE, type Trade } from '@fixzeo/shared';
 import { createContext, use, useCallback, useMemo, useState, type ReactNode } from 'react';
 
-/** Trades a customer can book in the app (Phase 1 core four). */
-export const BOOKABLE_TRADES = ['plumbing', 'electrical', 'carpentry', 'waterproofing'] as const satisfies readonly Trade[];
+/**
+ * Trades the customer app can show, in catalogue order. Each is shown only while it has at least
+ * one visible service (staff switch services and categories on and off in the admin app).
+ */
+export const BOOKABLE_TRADES = ['electrical', 'plumbing', 'carpentry', 'furniture_assembly', 'waterproofing'] as const satisfies readonly Trade[];
 export type BookableTrade = (typeof BOOKABLE_TRADES)[number];
 
 export function isBookableTrade(value: unknown): value is BookableTrade {
@@ -39,11 +42,13 @@ interface BookingDraftValue {
   homes: HomeSummary[];
   home: HomeSummary | null;
   catalog: CatalogService[];
+  /** Bookable trades that have visible services (all of them if the catalogue could not load). */
+  trades: BookableTrade[];
   /** Homes and prices are loading for the first time. */
   loading: boolean;
   error: unknown;
   reload: () => void;
-  /** Start a quick-fix booking for a trade (keeps items if it is the same trade). */
+  /** Start a quick-fix booking for a trade (no change if one for that trade is already in progress). */
   startQuickFix: (trade: BookableTrade) => void;
   startProblem: (trade: BookableTrade | null) => void;
   setTrade: (trade: BookableTrade) => void;
@@ -84,15 +89,11 @@ export function BookingDraftProvider({ children }: { children: ReactNode }) {
   const home = homes.find((h) => h.id === draft.homeId) ?? homes[0] ?? null;
 
   const startQuickFix = useCallback((trade: BookableTrade) => {
-    setDraft((d) => ({
-      ...EMPTY,
-      homeId: d.homeId,
-      mode: 'quick',
-      trade,
-      quantities: d.mode === 'quick' && d.trade === trade ? d.quantities : {},
-      when: d.when,
-      slotStart: d.slotStart,
-    }));
+    setDraft((d) =>
+      d.mode === 'quick' && d.trade === trade
+        ? d
+        : { ...EMPTY, homeId: d.homeId, mode: 'quick', trade, quantities: {}, when: d.when, slotStart: d.slotStart },
+    );
   }, []);
   const startWithService = useCallback((trade: BookableTrade, serviceId: string) => {
     setDraft((d) => {
@@ -144,11 +145,18 @@ export function BookingDraftProvider({ children }: { children: ReactNode }) {
       draft.mode === 'quick'
         ? lines.reduce((sum, l) => sum + l.service.pricePaise * l.quantity, 0)
         : (diagnosisService?.pricePaise ?? null);
+    const loadingFirst = data.loading && !data.data;
+    const trades = catalog.length
+      ? BOOKABLE_TRADES.filter((trade) => catalog.some((s) => s.trade === trade))
+      : loadingFirst
+        ? []
+        : [...BOOKABLE_TRADES];
     return {
       draft,
       homes,
       home,
       catalog,
+      trades,
       loading: data.loading && !data.data,
       error: data.error,
       reload: data.reload,

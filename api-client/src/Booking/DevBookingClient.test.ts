@@ -27,14 +27,14 @@ describe('dev booking client', () => {
       id: 'case-1',
       homeId: home!.id,
       trade: 'plumbing' as const,
-      items: [{ serviceId: 'dev-tap_repair', quantity: 2 }],
+      items: [{ serviceId: 'dev-pl_basin_blocked', quantity: 2 }],
       slotStart: firstSlot(),
     };
     await booking.book(input);
     await booking.book(input); // retry
     const list = await booking.listBookings();
     expect(list.filter((b) => b.id === 'case-1')).toHaveLength(1);
-    expect(list[0]!.estimatePaise).toBe(19_800);
+    expect(list[0]!.estimatePaise).toBe(23_800);
   });
 
   it('refuses a quick fix below the minimum', async () => {
@@ -44,10 +44,33 @@ describe('dev booking client', () => {
         id: 'case-2',
         homeId: home!.id,
         trade: 'electrical',
-        items: [{ serviceId: 'dev-switch_socket_replace', quantity: 1 }],
+        items: [{ serviceId: 'dev-el_bulb_replace', quantity: 1 }],
         slotStart: firstSlot(),
       }),
     ).rejects.toEqual(new BookingError('below_minimum'));
+  });
+
+  it('refuses an after-inspection service booked directly', async () => {
+    const [home] = await booking.getHomes();
+    await expect(
+      booking.book({
+        id: 'case-3',
+        homeId: home!.id,
+        trade: 'electrical',
+        items: [{ serviceId: 'dev-el_room_rewiring', quantity: 1 }],
+        slotStart: firstSlot(),
+      }),
+    ).rejects.toEqual(new BookingError('invalid_items'));
+  });
+
+  it('prices the catalogue by city tier', async () => {
+    const fan = async (tier: 1 | 2 | 3) => (await booking.getCatalog(tier)).find((s) => s.code === 'el_ceiling_fan_install')!.pricePaise;
+    expect([await fan(1), await fan(2), await fan(3)]).toEqual([14_900, 11_900, 8_900]);
+  });
+
+  it('only lets a waiting quote be approved or declined', async () => {
+    await expect(booking.respondQuote('case-1', true)).rejects.toEqual(new BookingError('invalid_step'));
+    await expect(booking.respondQuote('no-such-case', true)).rejects.toEqual(new BookingError('not_found'));
   });
 
   it('cancels an open booking', async () => {

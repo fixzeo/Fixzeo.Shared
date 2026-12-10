@@ -8,3 +8,5 @@ export * from './Booking/SupabaseBookingClient';
 export * from './Booking/DevBookingClient';
 export * from './Booking/BookingProvider';
 export * from './Booking/ProClients';
+export * from './Booking/ProblemMatcher';
+export * from './Booking/Geo';

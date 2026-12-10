@@ -1,17 +1,17 @@
 /**
  * Fixzeo design tokens.
  * One source for colours, spacing, type and radii, shared by the customer app,
- * the pro app and the web apps. Brand: warm coral on light grey, with white cards.
+ * the pro app and the web apps. Brand: deep navy blue on white, made for blue-collar work.
  */
 
 /** The brand palette. Every theme colour below is one of these or a tint / shade of one. */
 const brand = {
-  coral: '#D96868',
-  /** Deeper coral for text, links and blocks that carry small white text (coral alone is too light for that). */
-  coralDeep: '#A8403F',
-  paper: '#F1F1F1',
+  navy: '#1D3B6F',
+  /** Deeper navy for bold blocks (banners, heroes) and pressed states. */
+  navyDeep: '#13294B',
+  paper: '#F5F7FB',
   white: '#FFFFFF',
-  night: '#231A1A',
+  night: '#0E1A2E',
 } as const;
 
 export interface ColorTheme {
@@ -54,60 +54,60 @@ export interface ColorTheme {
 export const lightColors: ColorTheme = {
   background: brand.paper,
   surface: brand.white,
-  surfaceRaised: '#F7F2F1',
-  border: '#E4E0DF',
+  surfaceRaised: '#EEF2F8',
+  border: '#DDE3EC',
   text: brand.night,
-  textMuted: '#5C5454',
-  textFaint: '#6B6363',
-  primary: brand.coral,
-  primaryText: brand.coralDeep,
-  primaryPressed: '#C25353',
-  primarySoft: '#FBEBEA',
+  textMuted: '#4E5A6E',
+  textFaint: '#5E6A7E',
+  primary: brand.navy,
+  primaryText: brand.navy,
+  primaryPressed: brand.navyDeep,
+  primarySoft: '#E6ECF6',
   onPrimary: brand.white,
-  primaryDisabled: '#EFDDDC',
+  primaryDisabled: '#D3DCEA',
   success: '#1E7A46',
   successSoft: '#E3F4EA',
   dangerSoft: '#FBE7E5',
-  accent: '#E99393',
-  accentSoft: '#FDF4F3',
+  accent: '#5B84C4',
+  accentSoft: '#F1F5FB',
   warning: '#8A5A00',
   danger: '#B3261E',
   info: '#2E5E8C',
-  overlay: 'rgba(35,26,26,0.45)',
-  ink: '#B84E4E',
+  overlay: 'rgba(14,26,46,0.45)',
+  ink: brand.navyDeep,
   onInk: brand.white,
-  onInkMuted: '#FBE1E1',
-  night: brand.night,
+  onInkMuted: '#C9D6EC',
+  night: '#0B1424',
 };
 
 /** Optional dark theme (not the default). */
 export const darkColors: ColorTheme = {
-  background: '#151010',
-  surface: '#1F1818',
-  surfaceRaised: '#2A2120',
-  border: '#3A2E2D',
-  text: '#F7F1F0',
-  textMuted: '#D3C5C4',
-  textFaint: '#B9AAA9',
-  primary: '#E58080',
-  primaryText: '#F0A3A3',
-  primaryPressed: '#D96868',
-  primarySoft: '#3A2423',
-  onPrimary: '#151010',
-  primaryDisabled: '#4A3533',
+  background: '#0B1220',
+  surface: '#131C2E',
+  surfaceRaised: '#1B2640',
+  border: '#2A3753',
+  text: '#F1F4FA',
+  textMuted: '#C3CCDC',
+  textFaint: '#A6B1C4',
+  primary: '#7EA2E0',
+  primaryText: '#A9C2EE',
+  primaryPressed: '#5B84C4',
+  primarySoft: '#1E2C4A',
+  onPrimary: '#0B1220',
+  primaryDisabled: '#2B3A5A',
   success: '#7FD3A1',
   successSoft: '#163425',
   dangerSoft: '#3A1D19',
-  accent: '#E58080',
-  accentSoft: '#3A2423',
+  accent: '#7EA2E0',
+  accentSoft: '#1E2C4A',
   warning: '#E0B25C',
   danger: '#F2867B',
   info: '#8AB4DE',
   overlay: 'rgba(0,0,0,0.6)',
-  ink: '#7A3535',
+  ink: brand.navy,
   onInk: brand.white,
-  onInkMuted: '#FBE1E1',
-  night: '#0E0A0A',
+  onInkMuted: '#C9D6EC',
+  night: '#060B15',
 };
 
 export const colors = { dark: darkColors, light: lightColors, brand } as const;
@@ -161,46 +161,47 @@ export const typography = {
  * card: resting cards. raised: sticky bars and selected items. glow: the main button.
  */
 export const shadows = {
-  card: '0px 1px 2px rgba(35, 26, 26, 0.04), 0px 4px 12px rgba(35, 26, 26, 0.05)',
-  raised: '0px -2px 12px rgba(35, 26, 26, 0.08)',
-  glow: '0px 6px 16px rgba(217, 104, 104, 0.30)',
+  card: '0px 1px 2px rgba(14, 26, 46, 0.04), 0px 4px 12px rgba(14, 26, 46, 0.05)',
+  raised: '0px -2px 12px rgba(14, 26, 46, 0.08)',
+  glow: '0px 6px 16px rgba(29, 59, 111, 0.30)',
   none: 'none',
 } as const;
 
 /**
- * Category tints: warm pastels from the coral family, so each trade tile is a little different
- * while the whole app stays on the coral theme. `fg` is a matching deeper tone.
+ * Category tints: one light colour per trade, matching that trade's picture, so lists of trades read
+ * colourful below the navy brand blocks. `fg` is a matching deeper tone.
  */
 export const tints = {
-  coral: { bg: '#FDECEA', fg: '#B9524C' },
-  peach: { bg: '#FCEEEB', fg: '#B9524C' },
-  apricot: { bg: '#FBEAE7', fg: '#A8403F' },
-  rose: { bg: '#FCE9E7', fg: '#A8403F' },
-  blush: { bg: '#F9EEEC', fg: '#9E4F49' },
+  teal: { bg: '#E4F6F6', fg: '#0E7C7C' },
+  amber: { bg: '#FFF6E0', fg: '#8A5A00' },
+  orange: { bg: '#FFF1E6', fg: '#B0551A' },
+  blue: { bg: '#E8F1FD', fg: '#1D5FB0' },
+  green: { bg: '#E8F7EE', fg: '#1E7F4F' },
+  purple: { bg: '#F1EDFD', fg: '#5B3FB0' },
 } as const;
 export type TintName = keyof typeof tints;
 
 /** Fixed palette for the service illustrations (the same in light and dark themes). */
 export const artPalette = {
-  coral: '#E07A72',
-  coralDark: '#B9524C',
-  coralLight: '#F8C9C3',
-  steel: '#E9BDB8',
-  steelDark: '#B9524C',
-  steelLight: '#FBEDEB',
-  ink: '#7E2F2D',
-  screen: '#8E3836',
-  water: '#E58A82',
-  waterLight: '#FBD9D5',
-  amber: '#EE8E85',
-  amberDark: '#C25353',
-  amberLight: '#FBDCD8',
-  wood: '#E8958D',
-  woodDark: '#B9524C',
-  green: '#D65F58',
-  greenLight: '#F8C9C3',
+  coral: '#2F5B9E',
+  coralDark: '#1D3B6F',
+  coralLight: '#C9D8F0',
+  steel: '#C5D2E6',
+  steelDark: '#1D3B6F',
+  steelLight: '#EEF3FA',
+  ink: '#13294B',
+  screen: '#1D3B6F',
+  water: '#5B8FD6',
+  waterLight: '#D6E4F7',
+  amber: '#F2B24C',
+  amberDark: '#C98A1E',
+  amberLight: '#FCE9C6',
+  wood: '#D9A066',
+  woodDark: '#B9824A',
+  green: '#4FB477',
+  greenLight: '#D4EEDD',
   white: '#FFFFFF',
-  shadow: 'rgba(35, 26, 26, 0.10)',
+  shadow: 'rgba(14, 26, 46, 0.10)',
 } as const;
 
 /** Minimum touch target in dp. Pro app uses the larger one. */

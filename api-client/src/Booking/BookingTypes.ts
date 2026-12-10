@@ -1,5 +1,7 @@
 import type { CaseStatus, CityTier, JobType, Trade } from '@fixzeo/shared';
 
+import type { GeoPoint } from './Geo';
+
 /** Text in both app languages, as stored in the catalogue. */
 export interface LocalText {
   en: string;
@@ -13,8 +15,18 @@ export interface CatalogService {
   jobType: JobType;
   name: LocalText;
   unit: LocalText | null;
+  /** What the expert does (after-inspection services and inspection visits). */
+  description: LocalText | null;
+  /** The group inside the trade ("Fans", "After inspection", ...), or null for older services. */
+  category: ServiceCategory | null;
   /** Labour price for the customer's city tier, integer paise. */
   pricePaise: number;
+}
+
+export interface ServiceCategory {
+  code: string;
+  name: LocalText;
+  sortOrder: number;
 }
 
 export interface HomeSummary {
@@ -65,6 +77,18 @@ export interface Booking {
   createdAt: string;
   home: { label: string; addressLine: string } | null;
   items: BookingItem[];
+  /** The expert's quote after an inspection visit, or null before one is sent. */
+  quote: Quote | null;
+}
+
+/** Priced work the expert proposes after inspecting. Approving it waives the visit fee. */
+export interface Quote {
+  items: BookingItem[];
+  totalPaise: number;
+  note: string | null;
+  quotedAt: string;
+  /** When the customer approved or declined; null while waiting. */
+  decidedAt: string | null;
 }
 
 export type BookingErrorCode =
@@ -82,6 +106,12 @@ export type BookingErrorCode =
   | 'invalid_step'
   | 'wrong_code'
   | 'not_found'
+  | 'price_out_of_range'
+  | 'quote_not_approved'
+  | 'job_on_hold'
+  | 'sos_open'
+  | 'sos_not_live'
+  | 'invalid_location'
   | 'network'
   | 'not_configured'
   | 'unknown';
@@ -101,6 +131,12 @@ const SERVER_CODES: readonly BookingErrorCode[] = [
   'invalid_step',
   'wrong_code',
   'not_found',
+  'price_out_of_range',
+  'quote_not_approved',
+  'job_on_hold',
+  'sos_open',
+  'sos_not_live',
+  'invalid_location',
 ];
 
 export class BookingError extends Error {
@@ -134,9 +170,32 @@ export interface BookingClient {
   cancel(id: string): Promise<void>;
   /** Live job of a booking (matching and the pro's progress), or null if no job yet. Poll it. */
   liveStatus(caseId: string): Promise<LiveStatus | null>;
+  /** Approve (visit fee waived, the quote is the bill) or decline (only the visit fee is due) a quote. */
+  respondQuote(caseId: string, approve: boolean): Promise<void>;
+  /** Ask the Fixzeo safety team for help on a live job. Returns the SOS id; pressing again soon returns the same one. */
+  raiseSos(jobId: string, where: DeviceLocation | null): Promise<string>;
+  /** Where the expert is (while on the way) and where the home is pinned, for the tracking map. Null if the job is not this customer's. */
+  liveLocation(jobId: string): Promise<LiveLocation | null>;
+  /** Pin one of the customer's homes on the map (used when an older address has no pin). */
+  pinHome(homeId: string, where: GeoPoint): Promise<void>;
+}
+
+export interface LiveLocation {
+  jobStatus: JobStatus;
+  homeId: string;
+  home: GeoPoint | null;
+  /** Only while the expert is on the way and the position is under 10 minutes old. `at` is ISO time. */
+  expert: (GeoPoint & { at: string }) | null;
 }
 
 export type JobStatus = 'requested' | 'accepted' | 'en_route' | 'arrived' | 'started' | 'work_done' | 'paid' | 'closed' | 'cancelled' | 'matched';
+
+/** The phone's position when it could be read; the server always records the job's address too. */
+export interface DeviceLocation {
+  lat: number;
+  lng: number;
+  accuracyM: number | null;
+}
 
 export interface LiveStatus {
   jobId: string;
@@ -183,6 +242,9 @@ export interface ProJob {
   jobId: string;
   status: JobStatus;
   trade: Trade;
+  jobType: JobType;
+  /** The case's status: for an inspection visit, inspected -> quoted -> approved tells the pro what to do next. */
+  caseStatus: CaseStatus;
   requestedNow: boolean;
   slotStart: string | null;
   estimatePaise: number | null;
@@ -190,6 +252,33 @@ export interface ProJob {
   customerName: string;
   address: string;
   items: OfferItem[];
+  /** The quote sent for this job, or null. */
+  quote: { items: QuoteLine[]; totalPaise: number; note: string | null } | null;
+}
+
+/** A service the pro may put on a quote, with the price range the server accepts. */
+export interface QuoteOption {
+  serviceId: string;
+  code: string;
+  jobType: JobType;
+  name: LocalText;
+  category: LocalText | null;
+  /** Quick fixes are fixed price (min = max); after-inspection work may be priced up to max. */
+  minPaise: number;
+  maxPaise: number;
+}
+
+export interface QuoteLine {
+  serviceId: string;
+  name: LocalText;
+  quantity: number;
+  unitPricePaise: number;
+}
+
+export interface QuoteLineInput {
+  serviceId: string;
+  quantity: number;
+  unitPricePaise: number;
 }
 
 export interface ProClient {
@@ -203,6 +292,14 @@ export interface ProClient {
   decline(jobId: string): Promise<void>;
   jobs(): Promise<ProJob[]>;
   advance(jobId: string, to: 'en_route' | 'arrived' | 'started' | 'work_done', code?: string): Promise<void>;
+  /** Services allowed on this job's quote. */
+  quoteOptions(jobId: string): Promise<QuoteOption[]>;
+  /** Send or revise the quote; the customer must approve it before the work can be marked done. */
+  submitQuote(jobId: string, items: QuoteLineInput[], note: string | null): Promise<void>;
+  /** Ask the Fixzeo safety team for help on this job (see BookingClient.raiseSos). */
+  raiseSos(jobId: string, where: DeviceLocation | null): Promise<string>;
+  /** Share the phone's position while on an accepted or on-the-way job; ignored at other times. */
+  pingLocation(where: DeviceLocation): Promise<void>;
 }
 
 /** Random UUID v4. Uses the platform's crypto when present. */

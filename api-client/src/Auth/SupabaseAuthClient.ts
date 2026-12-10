@@ -3,6 +3,7 @@ import { normalizeIndianMobile } from '@fixzeo/shared';
 import { AppState, Platform } from 'react-native';
 
 import { AuthError, type AppRole, type AuthClient, type KeyValueStorage, type Session } from './AuthTypes';
+import { toGeography } from '../Booking/Geo';
 
 export interface SupabaseConfig {
   url: string;
@@ -118,6 +119,7 @@ export function createSupabaseAuthClient(options: {
         address_line: home.addressLine,
         landmark: home.landmark || null,
         pincode: home.pincode,
+        location: home.location ? toGeography(home.location) : null,
       });
       if (error) throw dataError(error);
     },

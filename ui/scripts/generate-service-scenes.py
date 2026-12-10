@@ -1,22 +1,22 @@
-"""Fixzeo service scenes v2: original flat vector art, one palette, mixed characters, poses and
+"""Fixzeo service scenes: original flat vector art, one accent hue per picture with navy-clad technicians, mixed characters, poses and
 object close-ups. Usage: python -I scenes2.py <preview.html> <ServiceScenes.ts>"""
 import sys
 
 F = 142
 C = {
-    'blob': '#FCE6E3', 'blob2': '#F8D6D2', 'floor': '#E9BDB8',
-    'coral': '#D96868', 'coralS': '#B9524C', 'coralL': '#F4A9A0', 'navy': '#2F3A56', 'navyS': '#232C44',
-    'glove': '#F2B24C', 'shoe': '#231A1A', 'hair': '#2B1E1E',
-    'white': '#FFFFFF', 'off': '#F3ECEA', 'line': '#E3D6D3', 'metal': '#B9C1CC', 'metalD': '#8792A2',
+    'blob': '#E7EEF9', 'blob2': '#D3E0F3', 'floor': '#C5D2E6',
+    'coral': '#2F5B9E', 'coralS': '#1D3B6F', 'coralL': '#A9C2EE', 'navy': '#13294B', 'navyS': '#0B1C38',
+    'glove': '#F2B24C', 'shoe': '#141A26', 'hair': '#2B1E1E',
+    'white': '#FFFFFF', 'off': '#EEF1F6', 'line': '#D8DFEA', 'metal': '#B9C1CC', 'metalD': '#8792A2',
     'water': '#7CC6EE', 'waterD': '#4FA9DC', 'wood': '#E3AA6E', 'woodD': '#C68A4E',
-    'yellow': '#F6C343', 'green': '#4FB477', 'dark': '#3A3036', 'peach': '#F7B6A3', 'wall': '#F8EFED',
+    'yellow': '#F6C343', 'green': '#4FB477', 'dark': '#1E2533', 'peach': '#8FB0E3', 'wall': '#F1F5FB',
 }
 
 # Three technicians in the same palette.
 LOOKS = [
     dict(shirt=C['coral'], shirtS=C['coralS'], over=C['navy'], overS=C['navyS'], skin='#F2C8A0', skinS='#DDA77E', hair='cap'),
     dict(shirt=C['navy'], shirtS=C['navyS'], over=C['coral'], overS=C['coralS'], skin='#C98E66', skinS='#A8704C', hair='pony'),
-    dict(shirt=C['peach'], shirtS='#E8957F', over=C['navy'], overS=C['navyS'], skin='#8D5B3E', skinS='#6E432C', hair='curly'),
+    dict(shirt=C['peach'], shirtS='#6E92CC', over=C['navy'], overS=C['navyS'], skin='#8D5B3E', skinS='#6E432C', hair='curly'),
 ]
 
 
@@ -187,7 +187,7 @@ def scene(kind):
         t += drops([(126, F - 28)], C['waterD'])
         return t + lying(56, (116, F - 42), L0) + toolbox(16)
     if kind == 'electrical':  # woman at the panel
-        t = backdrop('arch') + rect(98, F - 106, 46, 58, '#E7E2E6', 4) + rect(102, F - 100, 38, 46, C['white'], 3)
+        t = backdrop('arch') + rect(98, F - 106, 46, 58, '#E4E9F1', 4) + rect(102, F - 100, 38, 46, C['white'], 3)
         t += ''.join(rect(106 + i * 8, F - 94, 5, 12, [C['coral'], C['green']][i % 2], 1.5) for i in range(4))
         t += ''.join(rect(106 + i * 8, F - 76, 5, 12, [C['green'], C['coral']][i % 2], 1.5) for i in range(4))
         t += path(f'M150 {F-120} L144 {F-108} L150 {F-108} L145 {F-96}', stroke=C['yellow'], w=3)
@@ -253,7 +253,7 @@ def scene(kind):
         return t
     if kind == 'pump':  # curly-haired tech crouching, facing left
         body = backdrop('blob') + rect(100, F - 30, 46, 30, C['coralS'], 6) + rect(100, F - 30, 46, 8, C['coral'], 6)
-        body += ''.join(line(106 + i * 6, F - 18, 106 + i * 6, F - 6, '#A8403F', 2) for i in range(5))
+        body += ''.join(line(106 + i * 6, F - 18, 106 + i * 6, F - 6, '#13294B', 2) for i in range(5))
         body += path(f'M124 {F-30} L124 {F-60} L150 {F-60}', stroke=C['metal'], w=6) + circ(124, F - 44, 5, C['metalD']) + rect(96, F - 4, 54, 4, C['dark'], 2)
         return mirror(body + person(56, (104, F - 34), L2, pose='kneel', held='wrench', angle=-20) + drops([(146, F - 70)]))
     if kind == 'fan':  # up a ladder
@@ -278,13 +278,13 @@ def scene(kind):
         t += sparkle(112, 98, 5) + sparkle(52, 104, 4)
         return t
     if kind == 'power':  # facing left at the MCB box
-        body = backdrop('blob') + rect(98, F - 104, 46, 56, '#E7E2E6', 4) + rect(102, F - 98, 38, 44, C['white'], 3)
+        body = backdrop('blob') + rect(98, F - 104, 46, 56, '#E4E9F1', 4) + rect(102, F - 98, 38, 44, C['white'], 3)
         body += ''.join(rect(106 + i * 8, F - 92, 5, 12, [C['coral'], C['green']][i % 2], 1.5) for i in range(4)) + ''.join(rect(106 + i * 8, F - 74, 5, 12, [C['green'], C['coral']][i % 2], 1.5) for i in range(4))
         return mirror(body + person(62, (104, F - 82), L0, held='screwdriver', angle=-10))
     if kind == 'tv':  # lifting the TV with both hands
         t = backdrop('arch') + rect(108, F - 32, 44, 32, C['wood'], 3) + rect(108, F - 32, 44, 5, C['woodD'], 3)
         p = person(58, (98, F - 100), L1, held='none', back_hand=(44, F - 100))
-        tv = rect(32, F - 134, 76, 38, C['dark'], 4) + rect(36, F - 130, 68, 30, '#4A4152', 2) + path(f'M42 {F-122} L62 {F-122}', stroke='#6A5F73', w=3)
+        tv = rect(32, F - 134, 76, 38, C['dark'], 4) + rect(36, F - 130, 68, 30, '#3A4458', 2) + path(f'M42 {F-122} L62 {F-122}', stroke='#5F6B80', w=3)
         return t + p + tv
     if kind == 'inverter':  # object: inverter + battery with charge
         t = backdrop('circle') + rect(30, 40, 50, 84, C['white'], 8, f'stroke="{C["line"]}" stroke-width="2"') + rect(38, 50, 34, 18, C['dark'], 3) + rect(42, 54, 18, 10, C['green'], 2)
@@ -319,10 +319,10 @@ def scene(kind):
         body += ''.join(circ(120 + dx, F - 78 + dy, 1.4, C['metal']) for dx, dy in [(-2, 6), (2, 9), (-4, 12)])
         return mirror(body + person(66, (104, F - 78), L2, held='drill'))
     if kind == 'tiles':  # object: tiled wall, grout float and tub
-        t = backdrop('card') + ''.join(rect(30 + c * 26, 30 + r * 26, 24, 24, [C['white'], '#FBEDEA'][(r + c) % 2], 3) for r in range(3) for c in range(4))
+        t = backdrop('card') + ''.join(rect(30 + c * 26, 30 + r * 26, 24, 24, [C['white'], '#EAF0F9'][(r + c) % 2], 3) for r in range(3) for c in range(4))
         t += rect(78, 56, 24, 24, C['peach'], 3, 'opacity="0.7"')
         t += f'<g transform="rotate(-18 100 112)">' + rect(80, 104, 44, 12, C['metal'], 3) + rect(94, 92, 16, 12, C['coral'], 4) + '</g>'
-        t += path(f'M30 {F-24} L58 {F-24} L54 {F} L34 {F} Z', C['navy']) + ell(44, F - 24, 14, 3.4, '#E8E1DE') + sparkle(130, 34, 5)
+        t += path(f'M30 {F-24} L58 {F-24} L54 {F} L34 {F} Z', C['navy']) + ell(44, F - 24, 14, 3.4, '#E2E7EE') + sparkle(130, 34, 5)
         return t
     raise KeyError(kind)
 
@@ -415,7 +415,7 @@ def scene_v3(kind):
         return t + person(62, (96, F - 36), L0, pose='kneel', held='none')
     if kind == 'wastePipe':  # open cabinet, P-trap leaking into a bowl
         t = backdrop('circle') + rect(30, 40, 102, 14, C['white'], 4) + ell(81, 40, 30, 5, C['off'])
-        t += rect(30, 54, 102, 80, '#EFE6E4', 4) + rect(22, 54, 14, 80, C['white'], 3) + rect(126, 54, 14, 80, C['white'], 3)
+        t += rect(30, 54, 102, 80, '#E9EDF3', 4) + rect(22, 54, 14, 80, C['white'], 3) + rect(126, 54, 14, 80, C['white'], 3)
         t += path('M81 54 L81 80 Q81 96 96 96 Q110 96 110 80 L110 74 L126 74', stroke=C['metal'], w=7) + rect(76, 68, 10, 8, C['metalD'], 2)
         t += drops([(96, 106), (96, 116)], C['water'], 1.3) + path('M80 124 L112 124 L108 134 L84 134 Z', C['coral'])
         return t
@@ -448,7 +448,7 @@ def scene_v3(kind):
         p = person(66, (98, F - 62), L0, held='none', back_hand=(52, F - 62))
         return t + p + rect(24, F - 68, 104, 9, C['wood'], 3) + line(28, F - 64, 124, F - 64, C['woodD'], 1)
     if kind == 'silicone':  # silicone gun running a bead along the tub edge
-        t = backdrop('circle') + ''.join(rect(24 + c * 28, 26 + r * 28, 26, 26, [C['white'], '#FBEDEA'][(r + c) % 2], 3) for r in range(2) for c in range(4))
+        t = backdrop('circle') + ''.join(rect(24 + c * 28, 26 + r * 28, 26, 26, [C['white'], '#EAF0F9'][(r + c) % 2], 3) for r in range(2) for c in range(4))
         t += rect(20, 86, 122, 40, C['white'], 10, f'stroke="{C["line"]}" stroke-width="2"') + line(24, 86, 84, 86, C['off'], 4)
         t += f'<g transform="rotate(-24 104 74)">' + rect(80, 66, 50, 14, C['coral'], 4) + rect(70, 70, 12, 6, C['white'], 2) + rect(118, 78, 8, 18, C['navy'], 3) + line(130, 73, 142, 73, C['metalD'], 3) + '</g>'
         return t + sparkle(36, 112, 4)
@@ -485,6 +485,225 @@ def scene_v3(kind):
     return None
 
 
+# ---------------------------------------------------------------- v4: WorkLife catalogue (object close-ups)
+BOX, BOXD, GLASS, TILE = '#EBCB9F', '#D2A877', '#DCEEF8', '#FFFFFF'
+
+
+def allen_key(x, y, s=1.0):
+    return f'<g transform="translate({x} {y}) scale({s})">' + path('M0 0 L22 0 L22 -9', stroke=C['metalD'], w=3.6) + '</g>'
+
+
+def screws(x, y, n=3):
+    return ''.join(circ(x + i * 7, y, 2.4, C['metalD']) + line(x + i * 7 - 1.4, y, x + i * 7 + 1.4, y, C['white'], 0.8) for i in range(n))
+
+
+def tiles(x0, y0, cols, rows, size=24, alt='#EAF0F9'):
+    return ''.join(rect(x0 + c * size, y0 + r * size, size - 2, size - 2, [TILE, alt][(r + c) % 2], 3) for r in range(rows) for c in range(cols))
+
+
+def hammer(x, y, angle=-30):
+    return (f'<g transform="translate({x} {y}) rotate({angle})">' + rect(-2.5, 0, 5, 30, C['woodD'], 2)
+            + rect(-10, -6, 20, 8, C['metalD'], 2) + rect(6, -6, 6, 8, C['navy'], 2) + '</g>')
+
+
+def glow(cx, cy, r, op=0.28):
+    return circ(cx, cy, r, C['yellow'], f'opacity="{op}"')
+
+
+def scene_v4(kind):
+    if kind == 'furniture_assembly':  # trade: open flat-pack box, assembled cabinet, allen key
+        t = backdrop('circle')
+        t += rect(84, 58, 52, 76, C['woodD'], 4) + rect(88, 62, 21, 68, C['wood'], 2) + rect(111, 62, 21, 68, C['wood'], 2)
+        t += rect(104, 90, 3, 10, C['metalD'], 1.5) + rect(113, 90, 3, 10, C['metalD'], 1.5) + rect(88, 132, 6, 6, C['woodD'], 1) + rect(126, 132, 6, 6, C['woodD'], 1)
+        t += rect(26, 86, 8, 46, C['wood'], 2, 'transform="rotate(-12 30 110)"') + rect(38, 80, 8, 52, C['woodD'], 2, 'transform="rotate(-4 42 106)"')
+        t += rect(20, 100, 56, 38, BOX, 3) + path('M20 100 L8 88 L40 88 L48 100 Z', BOXD) + path('M76 100 L84 86 L56 86 L50 100 Z', BOXD)
+        t += rect(40, 112, 18, 8, C['white'], 2, 'opacity="0.7"') + line(42, 116, 56, 116, C['line'], 1.5)
+        return t + allen_key(52, 140, 1.0) + screws(86, 142) + sparkle(134, 34, 5) + sparkle(30, 50, 4)
+    if kind == 'wardrobe':
+        t = backdrop('arch') + rect(40, 34, 80, 104, C['woodD'], 4) + rect(36, 30, 88, 8, C['woodD'], 3)
+        t += rect(44, 40, 35, 94, C['wood'], 2) + rect(81, 40, 35, 94, C['wood'], 2)
+        t += rect(48, 44, 27, 50, C['woodD'], 2, 'opacity="0.25"') + rect(85, 44, 27, 50, C['woodD'], 2, 'opacity="0.25"')
+        t += rect(73, 80, 3, 14, C['metalD'], 1.5) + rect(84, 80, 3, 14, C['metalD'], 1.5)
+        t += rect(46, 138, 6, 5, C['dark'], 1) + rect(108, 138, 6, 5, C['dark'], 1)
+        return t + allen_key(126, 140, 0.9) + big_screwdriver(130, 112, -60) + sparkle(138, 40, 5)
+    if kind == 'sofa':
+        t = backdrop('blob') + rect(30, 70, 102, 40, C['coral'], 12) + rect(36, 76, 44, 30, C['coralL'], 8, 'opacity="0.55"') + rect(82, 76, 44, 30, C['coralL'], 8, 'opacity="0.55"')
+        t += rect(20, 84, 18, 44, C['coralS'], 9) + rect(124, 84, 18, 44, C['coralS'], 9)
+        t += rect(34, 102, 94, 22, C['coral'], 7) + line(81, 104, 81, 122, C['coralS'], 1.6)
+        t += rect(98, 78, 20, 18, C['navy'], 5, 'transform="rotate(14 108 87)"')
+        t += rect(28, 128, 5, 10, C['woodD'], 1.5) + rect(129, 128, 5, 10, C['woodD'], 1.5)
+        return t + allen_key(60, 141, 0.9) + sparkle(136, 40, 5)
+    if kind == 'dining':
+        t = backdrop('card') + ell(81, 64, 13, 4, C['white']) + rect(76, 48, 10, 16, C['green'], 4) + circ(76, 46, 5, C['green']) + circ(86, 44, 5, C['green'])
+        t += rect(36, 70, 90, 8, C['wood'], 3) + rect(44, 78, 6, 58, C['woodD'], 2) + rect(112, 78, 6, 58, C['woodD'], 2)
+        for x, d in ((22, 1), (140, -1)):
+            t += rect(x - 3, 54, 6, 82, C['woodD'], 2) + rect(min(x, x + 26 * d), 96, 26, 6, C['wood'], 2) + rect(x + 22 * d - 2.5, 102, 5, 34, C['woodD'], 2)
+            t += rect(min(x, x + 8 * d) + (0 if d > 0 else 0), 60, 8, 30, C['coral'], 3, f'transform="translate({2 * d} 0)"')
+        return t + sparkle(132, 36, 5)
+    if kind == 'officeChair':
+        t = backdrop('circle') + rect(58, 26, 46, 58, C['navy'], 16) + rect(64, 34, 34, 42, C['navyS'], 12, 'opacity="0.45"')
+        t += path('M50 78 L50 92 L60 92', stroke=C['dark'], w=4) + path('M112 78 L112 92 L102 92', stroke=C['dark'], w=4)
+        t += rect(52, 88, 58, 13, C['navyS'], 6) + rect(78, 101, 6, 20, C['metalD'], 2)
+        t += path('M81 121 L52 130 M81 121 L110 130 M81 121 L81 132', stroke=C['dark'], w=4)
+        t += ''.join(circ(x, y, 4, C['shoe']) for x, y in ((52, 133), (110, 133), (81, 135)))
+        return t + allen_key(118, 140, 0.9) + screws(24, 132) + sparkle(132, 34, 5)
+    if kind == 'studyTable':
+        t = backdrop('blob') + rect(20, 80, 122, 8, C['wood'], 3) + rect(26, 88, 38, 50, C['woodD'], 3)
+        t += rect(30, 92, 30, 20, C['wood'], 2) + rect(30, 115, 30, 20, C['wood'], 2) + rect(41, 100, 8, 3, C['metalD'], 1.5) + rect(41, 123, 8, 3, C['metalD'], 1.5)
+        t += rect(130, 88, 6, 50, C['woodD'], 2)
+        t += path('M78 80 L84 56 L118 56 L112 80 Z', C['dark']) + path('M82 78 L87 59 L115 59 L110 78 Z', '#5B6C8F') + rect(70, 78, 50, 3, C['metalD'], 1.5)
+        t += path('M132 80 L132 70 L120 48 L128 40', stroke=C['coral'], w=3) + path('M122 36 L138 36 L134 46 L126 46 Z', C['coral']) + glow(130, 52, 10, 0.3)
+        return t + sparkle(30, 44, 4)
+    if kind == 'cctv':
+        t = backdrop('arch') + rect(120, 34, 12, 22, C['metalD'], 3) + path('M126 46 L106 52', stroke=C['metalD'], w=5)
+        t += f'<g transform="rotate(14 84 52)">' + rect(52, 40, 60, 26, C['white'], 8, f'stroke="{C["line"]}" stroke-width="2"') + rect(52, 58, 60, 8, C['coral'], 4)
+        t += rect(44, 42, 12, 22, C['off'], 5) + circ(50, 53, 6, C['dark']) + circ(48, 51, 2, C['white']) + circ(104, 47, 2.4, C['coralS']) + '</g>'
+        t += ''.join(path(f'M{32 - i * 6} {40 - i * 6} Q{22 - i * 9} {54} {32 - i * 6} {68 + i * 6}', stroke=C['yellow'], w=2.4) for i in range(2))
+        t += rect(36, 84, 36, 54, C['navy'], 7) + rect(40, 90, 28, 38, GLASS, 3) + path('M44 116 L54 106 L64 116 L64 126 L44 126 Z', C['coral']) + rect(51, 118, 6, 8, C['white'], 1)
+        t += circ(54, 133, 2, C['metal'])
+        return t + sparkle(132, 120, 4)
+    if kind == 'chandelier':
+        t = backdrop('circle') + line(81, 8, 81, 44, C['metalD'], 2.4) + ell(81, 48, 10, 6, C['yellow'])
+        t += path('M81 52 Q81 74 60 74 Q44 74 40 62 M81 52 Q81 74 102 74 Q118 74 122 62 M81 52 L81 84', stroke=C['glove'], w=3)
+        for x, y in ((40, 58), (122, 58), (81, 80), (58, 70), (104, 70)):
+            t += glow(x, y - 6, 9, 0.3) + rect(x - 3, y - 4, 6, 8, C['white'], 1.5) + path(f'M{x} {y-13} Q{x+4} {y-8} {x} {y-5} Q{x-4} {y-8} {x} {y-13} Z', C['yellow'])
+        t += ''.join(path(f'M{x} {y} L{x+3} {y+6} L{x} {y+12} L{x-3} {y+6} Z', GLASS, extra=f'stroke="{C["waterD"]}" stroke-width="0.8"') for x, y in ((50, 78), (68, 86), (94, 86), (112, 78), (81, 94)))
+        return t + sparkle(132, 30, 5) + sparkle(30, 112, 4)
+    if kind == 'tubelight':
+        t = backdrop('card') + ell(81, 76, 60, 22, C['yellow'], 'opacity="0.22"')
+        t += rect(26, 48, 110, 14, C['white'], 7, f'stroke="{C["line"]}" stroke-width="2"') + rect(32, 51, 98, 8, '#FFF6D8', 4) + rect(22, 50, 8, 10, C['metalD'], 2) + rect(132, 50, 8, 10, C['metalD'], 2)
+        t += ''.join(line(40 + i * 20, 70, 36 + i * 20, 82, C['yellow'], 2.2) for i in range(5))
+        t += rect(104, 100, 28, 30, C['white'], 4, f'stroke="{C["line"]}" stroke-width="2"') + rect(110, 108, 7, 14, C['coral'], 2) + rect(120, 108, 7, 14, C['off'], 2)
+        return t + big_screwdriver(40, 132, -20) + sparkle(30, 34, 4)
+    if kind == 'exhaust':
+        t = backdrop('card') + tiles(22, 26, 5, 5, 24)
+        t += circ(81, 76, 36, C['white'], f'stroke="{C["line"]}" stroke-width="3"') + circ(81, 76, 30, C['off'])
+        t += ''.join(f'<g transform="rotate({a} 81 76)">' + path('M81 76 Q72 58 81 48 Q92 58 81 76 Z', C['metal']) + '</g>' for a in (0, 90, 180, 270))
+        t += circ(81, 76, 6, C['coral'])
+        t += ''.join(path(f'M124 {60 + i * 12} q6 -4 12 0 t12 0', stroke=C['metalD'], w=2) for i in range(3))
+        return t
+    if kind == 'shower':
+        t = backdrop('card') + tiles(22, 26, 5, 5, 24)
+        t += path('M120 26 L120 40 Q120 46 114 46 L96 46', stroke=C['metalD'], w=4) + rect(124, 86, 14, 14, C['metalD'], 7) + rect(128, 90, 6, 6, C['white'], 3)
+        t += f'<g transform="rotate(-18 84 50)">' + ell(84, 50, 20, 7, C['metal']) + ell(84, 54, 18, 4, C['metalD']) + '</g>'
+        t += ''.join(line(70 + i * 7, 62, 60 + i * 9, 126, C['waterD'], 1.8) for i in range(5))
+        return t + drops([(56, 120), (100, 132), (76, 136)], C['water']) + ell(80, 138, 34, 4, C['water'], 'opacity="0.5"')
+    if kind == 'tank':
+        t = backdrop('circle') + rect(14, 126, 134, 8, C['coralS'], 3)
+        t += rect(46, 50, 64, 76, C['navy'], 12) + ell(78, 50, 32, 8, C['navyS']) + rect(68, 38, 20, 10, C['navyS'], 3)
+        t += ''.join(rect(46, 64 + i * 16, 64, 3, C['navyS'], 1.5) for i in range(4)) + path('M110 112 L126 112 L126 126', stroke=C['metal'], w=5)
+        t += rect(116, 40, 4, 72, C['woodD'], 2, 'transform="rotate(16 118 76)"') + rect(110, 104, 18, 10, C['coral'], 3, 'transform="rotate(16 119 109)"')
+        t += circ(40, 44, 6, 'none', f'stroke="{C["water"]}" stroke-width="2"') + circ(30, 60, 4, 'none', f'stroke="{C["water"]}" stroke-width="2"') + circ(130, 30, 5, 'none', f'stroke="{C["water"]}" stroke-width="2"')
+        return t + sparkle(60, 74, 5, C['white']) + sparkle(96, 96, 4, C['white'])
+    if kind == 'washer':
+        t = backdrop('arch') + rect(38, 46, 66, 92, C['white'], 9, f'stroke="{C["line"]}" stroke-width="2"') + rect(38, 46, 66, 18, C['off'], 9)
+        t += circ(90, 55, 5, C['coral']) + rect(46, 52, 24, 6, C['navy'], 3)
+        t += circ(71, 100, 24, C['metal']) + circ(71, 100, 19, GLASS) + path('M53 104 q9 -6 18 0 t18 0 L89 112 Q71 126 53 112 Z', C['water'])
+        t += path('M104 62 L118 62 Q124 62 124 56 L124 44', stroke=C['metalD'], w=4) + path('M116 40 L132 40 L132 46 L124 46', stroke=C['metalD'], w=5)
+        return t + ''.join(circ(x, y, r, 'none', f'stroke="{C["water"]}" stroke-width="1.6"') for x, y, r in ((122, 92, 5), (132, 78, 3.5), (26, 78, 4)))
+    if kind == 'ro':
+        t = backdrop('blob') + rect(54, 28, 52, 82, C['white'], 9, f'stroke="{C["line"]}" stroke-width="2"') + rect(54, 44, 52, 10, C['coral'])
+        t += rect(66, 62, 28, 14, C['navy'], 3) + circ(73, 69, 2.4, C['green']) + rect(78, 67, 12, 3, C['water'], 1.5)
+        t += path('M80 110 L80 116 L90 116', stroke=C['metalD'], w=4) + path('M106 40 L128 40 L128 22', stroke=C['water'], w=3)
+        t += path('M82 124 L98 124 L96 142 L84 142 Z', GLASS, extra=f'stroke="{C["metalD"]}" stroke-width="1.5"') + rect(85, 130, 10, 11, C['water'], 1)
+        return t + drops([(90, 120)], C['waterD']) + sparkle(130, 70, 5) + sparkle(34, 40, 4)
+    if kind == 'mirror':
+        t = backdrop('arch') + ell(81, 68, 32, 42, C['woodD']) + ell(81, 68, 26, 36, GLASS)
+        t += line(66, 50, 78, 38, C['white'], 4) + line(70, 62, 90, 42, C['white'], 3)
+        t += rect(40, 118, 82, 8, C['wood'], 3) + rect(46, 126, 6, 14, C['woodD'], 2) + rect(110, 126, 6, 14, C['woodD'], 2)
+        t += rect(60, 108, 8, 10, C['coral'], 2) + rect(72, 112, 6, 6, C['peach'], 2) + circ(100, 112, 5, C['green'])
+        return t + sparkle(124, 36, 5) + sparkle(40, 32, 4)
+    if kind == 'window':
+        t = backdrop('card') + rect(36, 28, 90, 96, C['woodD'], 4) + rect(42, 34, 37, 84, GLASS, 2) + rect(83, 34, 37, 84, GLASS, 2)
+        t += line(42, 76, 79, 76, C['woodD'], 3) + line(50, 44, 64, 58, C['white'], 3)
+        t += ''.join(line(83 + i * 5, 34, 83 + i * 5, 118, C['metalD'], 0.8) for i in range(8)) + ''.join(line(83, 34 + i * 6, 120, 34 + i * 6, C['metalD'], 0.8) for i in range(15))
+        t += rect(30, 124, 102, 8, C['wood'], 3) + rect(100, 112, 10, 12, C['coral'], 2) + circ(105, 108, 6, C['green'])
+        return t + sparkle(138, 34, 5)
+    if kind == 'hanger':
+        t = backdrop('arch') + rect(20, 18, 122, 6, C['off'], 2) + circ(50, 28, 5, C['metalD']) + circ(112, 28, 5, C['metalD'])
+        t += line(50, 33, 50, 50, C['metalD'], 1.5) + line(112, 33, 112, 50, C['metalD'], 1.5) + ''.join(line(30, 50 + i * 6, 132, 50 + i * 6, C['metal'], 3) for i in range(2))
+        shirt = lambda x, c, s: path(f'M{x} 58 L{x+8} 54 L{x+16} 58 L{x+22} 66 L{x+17} 70 L{x+16} 66 L{x+16} 96 L{x} 96 L{x} 66 L{x-1} 70 L{x-6} 66 Z', c) + line(x + 8, 56, x + 8, 96, s, 1)
+        t += shirt(38, C['coral'], C['coralS']) + shirt(72, C['navy'], C['navyS']) + shirt(106, C['peach'], '#6E92CC')
+        t += path('M132 56 L136 112 L130 112 Z', C['metalD']) + line(133, 70, 128, 72, C['metalD'], 2)
+        return t + sparkle(30, 120, 4)
+    if kind == 'frame':
+        t = backdrop('blob') + rect(30, 34, 58, 44, C['woodD'], 3) + rect(35, 39, 48, 34, GLASS, 1)
+        t += path('M35 73 L52 54 L64 66 L72 58 L83 73 Z', C['green']) + circ(74, 48, 5, C['yellow'])
+        t += rect(98, 46, 34, 42, C['coral'], 3) + rect(103, 51, 24, 32, C['white'], 1) + circ(115, 63, 6, C['peach']) + path('M106 82 Q115 70 124 82 Z', C['peach'])
+        t += path('M52 34 L59 24 L66 34', stroke=C['metalD'], w=1.5) + circ(59, 24, 2.4, C['dark']) + path('M108 46 L115 38 L122 46', stroke=C['metalD'], w=1.5) + circ(115, 38, 2.4, C['dark'])
+        t += rect(32, 102, 70, 10, C['yellow'], 3) + rect(62, 104, 12, 6, '#DFF3E6', 3) + circ(68, 107, 2, C['green'])
+        return t + hammer(120, 112, 40) + sparkle(138, 30, 4)
+    if kind == 'mandir':
+        t = backdrop('arch') + path('M44 58 L81 26 L118 58 Z', C['wood']) + path('M81 14 L81 26', stroke=C['glove'], w=3) + circ(81, 13, 3, C['glove'])
+        t += rect(42, 58, 78, 68, C['wood'], 3) + path('M54 124 L54 84 Q54 68 81 68 Q108 68 108 84 L108 124 Z', '#FFF3EC')
+        t += ''.join(circ(46 + i * 8.5, 60, 3.4, [C['glove'], '#F08A3E'][i % 2]) for i in range(9))
+        t += path('M70 116 Q81 124 92 116 L90 112 L72 112 Z', C['coral']) + path('M81 98 Q86 104 81 110 Q76 104 81 98 Z', C['yellow']) + glow(81, 104, 12, 0.25)
+        t += line(62, 70, 62, 86, C['glove'], 1.5) + path('M58 86 Q62 80 66 86 Z', C['glove']) + line(100, 70, 100, 86, C['glove'], 1.5) + path('M96 86 Q100 80 104 86 Z', C['glove'])
+        t += rect(42, 126, 78, 12, C['woodD'], 3) + rect(76, 130, 10, 3, C['metal'], 1.5)
+        return t + sparkle(134, 40, 5) + sparkle(26, 70, 4)
+    if kind == 'kitchen':
+        t = backdrop('card') + path('M66 22 L96 22 L104 40 L58 40 Z', C['navy']) + rect(76, 12, 10, 12, C['navyS'])
+        t += rect(22, 26, 34, 34, C['white'], 3, f'stroke="{C["line"]}" stroke-width="1.5"') + rect(106, 26, 34, 34, C['white'], 3, f'stroke="{C["line"]}" stroke-width="1.5"')
+        t += rect(36, 52, 6, 3, C['coral'], 1.5) + rect(120, 52, 6, 3, C['coral'], 1.5)
+        t += rect(18, 86, 126, 8, C['dark'], 2) + rect(64, 82, 34, 4, C['metalD'], 1.5) + ell(72, 82, 6, 2, C['coral']) + ell(90, 82, 6, 2, C['coral'])
+        t += ''.join(rect(20 + i * 31, 96, 29, 40, C['wood'], 2) + rect(31 + i * 31, 102, 8, 3, C['metalD'], 1.5) for i in range(4))
+        t += rect(26, 70, 10, 16, C['coral'], 3) + rect(122, 72, 14, 14, C['green'], 4)
+        return t
+    if kind == 'ceiling':
+        t = backdrop('card') + path('M18 22 L144 22 L144 44 L120 44 L120 52 L42 52 L42 44 L18 44 Z', C['white'], extra=f'stroke="{C["line"]}" stroke-width="1.5"')
+        t += line(42, 48, 120, 48, C['coral'], 2) + path('M40 52 L22 120 L60 120 Z', C['yellow'], extra='opacity="0.18"') + path('M122 52 L102 120 L140 120 Z', C['yellow'], extra='opacity="0.18"')
+        t += ''.join(rect(x - 6, 52, 12, 4, C['metalD'], 2) + circ(x, 57, 3, C['yellow']) for x in (40, 81, 122))
+        return t + ladder(76, 64) + rect(92, 112, 26, 18, C['white'], 2, f'stroke="{C["line"]}" stroke-width="1.5"') + line(94, 120, 116, 120, C['line'], 1.5)
+    if kind == 'cot':
+        t = backdrop('blob') + line(81, 14, 81, 36, C['metalD'], 1.5) + path('M62 36 L100 36', stroke=C['metalD'], w=2)
+        t += line(66, 36, 66, 46, C['metalD'], 1) + line(96, 36, 96, 48, C['metalD'], 1) + sparkle(66, 50, 5, C['yellow']) + circ(96, 52, 4, C['coral'])
+        t += rect(26, 64, 8, 74, C['woodD'], 3) + rect(128, 64, 8, 74, C['woodD'], 3) + rect(30, 70, 102, 6, C['wood'], 2) + rect(30, 112, 102, 8, C['wood'], 2)
+        t += rect(34, 104, 94, 8, C['coralL'], 3) + ''.join(rect(40 + i * 11, 76, 4, 36, C['wood'], 2) for i in range(8))
+        return t + rect(32, 120, 98, 6, C['woodD'], 2) + sparkle(136, 30, 5)
+    if kind == 'gym':
+        t = backdrop('circle') + path('M30 120 L112 120 L128 104 L46 104 Z', C['dark']) + path('M36 117 L108 117 L120 107 L50 107 Z', '#4A5568')
+        t += path('M114 108 L120 44', stroke=C['navy'], w=6) + rect(102, 34, 34, 18, C['navy'], 5) + rect(106, 38, 18, 9, '#5B6C8F', 2) + circ(129, 43, 2.4, C['green'])
+        t += path('M110 54 L86 60', stroke=C['metalD'], w=4) + rect(26, 120, 10, 8, C['dark'], 2) + rect(106, 120, 10, 8, C['dark'], 2)
+        t += rect(36, 128, 30, 6, C['metalD'], 3) + rect(30, 124, 8, 14, C['coral'], 3) + rect(64, 124, 8, 14, C['coral'], 3)
+        return t + sparkle(34, 40, 5)
+    if kind == 'bookshelf':
+        t = backdrop('arch') + rect(44, 28, 74, 112, C['woodD'], 4) + rect(48, 32, 66, 104, C['wood'], 2)
+        cols = [C['coral'], C['navy'], C['green'], C['yellow'], C['peach'], C['coralS'], C['metalD']]
+        for r, y in enumerate((60, 94, 128)):
+            t += rect(48, y, 66, 5, C['woodD'], 1)
+            x = 52 + r * 2
+            for i, h in enumerate((22, 18, 24, 16, 20)[: 5 - r % 2]):
+                t += rect(x, y - h, 8, h, cols[(i + r * 2) % len(cols)], 1.5)
+                x += 10
+        t += rect(96, 112, 10, 16, C['coral'], 3) + circ(101, 108, 6, C['green'])
+        return t + sparkle(132, 36, 5)
+    if kind == 'tvUnit':
+        t = backdrop('card') + rect(36, 26, 90, 54, C['dark'], 5) + rect(40, 30, 82, 46, '#5B6C8F', 3) + line(48, 38, 66, 38, C['white'], 3)
+        t += rect(76, 80, 10, 10, C['dark'], 1) + rect(22, 96, 118, 34, C['wood'], 4) + rect(26, 100, 52, 26, C['woodD'], 2, 'opacity="0.35"') + rect(84, 100, 52, 26, C['woodD'], 2, 'opacity="0.35"')
+        t += rect(48, 112, 10, 3, C['metalD'], 1.5) + rect(106, 112, 10, 3, C['metalD'], 1.5) + rect(28, 130, 6, 8, C['woodD'], 1) + rect(128, 130, 6, 8, C['woodD'], 1)
+        t += rect(132, 62, 10, 34, C['navy'], 3) + circ(137, 72, 3, C['metal']) + circ(137, 84, 4, C['metal'])
+        return t + sparkle(30, 40, 4)
+    if kind == 'solar':
+        t = backdrop('circle') + circ(124, 34, 12, C['yellow']) + ''.join(line(124 + 17 * a, 34 + 17 * b, 124 + 23 * a, 34 + 23 * b, C['yellow'], 2.4) for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1), (0.7, 0.7), (-0.7, 0.7), (0.7, -0.7), (-0.7, -0.7)))
+        t += path('M22 92 L44 52 L106 52 L84 92 Z', C['navy']) + ''.join(path(f'M{22 + i * 15.5} 92 L{44 + i * 15.5} 52', stroke=C['white'], w=1) for i in range(1, 4))
+        t += line(33, 72, 95, 72, C['white'], 1) + line(54, 92, 58, 126, C['metalD'], 4) + line(76, 92, 80, 126, C['metalD'], 4)
+        t += rect(104, 84, 28, 40, C['coral'], 6) + rect(110, 92, 16, 10, C['white'], 2) + path('M124 103 L121 110 L125 110 L121 117', stroke=C['yellow'], w=2)
+        t += path('M118 124 Q118 140 96 138 L70 136', stroke=C['green'], w=3.6)
+        return t
+    if kind == 'smart':
+        t = backdrop('blob') + rect(34, 50, 44, 82, C['navy'], 9) + rect(38, 58, 36, 64, C['white'], 4)
+        t += rect(44, 66, 24, 12, C['green'], 6) + circ(62, 72, 4.4, C['white']) + rect(44, 86, 24, 12, C['off'], 6) + circ(50, 92, 4.4, C['metal']) + rect(44, 106, 24, 8, C['coralL'], 4)
+        t += glow(114, 58, 22, 0.3) + circ(114, 58, 14, C['yellow']) + rect(108, 72, 12, 12, C['metalD'], 2) + line(114, 26, 114, 44, C['metalD'], 2)
+        t += ''.join(path(f'M{84 + i * 7} {96 - i * 3} Q{94 + i * 8} {86 - i * 6} {100 + i * 6} {98 - i * 8}', stroke=C['coral'], w=2.4) for i in range(3))
+        return t + sparkle(134, 110, 5)
+    if kind == 'woodCheck':  # inspection: clipboard, plank and pencil
+        t = backdrop('circle') + clipboard(46, 34, 56, 80)
+        t += rect(96, 100, 52, 12, C['wood'], 3, 'transform="rotate(-24 122 106)"') + line(100, 112, 140, 94, C['woodD'], 1)
+        t += rect(20, 112, 44, 6, C['yellow'], 2, 'transform="rotate(-30 42 115)"') + path('M60 103 L68 100 L63 108 Z', C['peach'])
+        return t + allen_key(110, 132, 0.9) + sparkle(132, 40, 5)
+    return None
+
+
 ALIASES = {  # older scene names that keep their v2 drawing
     'tap': 'tap', 'sink': 'sink', 'toilet': 'toilet', 'geyser': 'geyser', 'pump': 'pump', 'pipe': 'pipe', 'fan': 'fan',
     'socket': 'socket', 'power': 'power', 'bulb': 'bulb', 'tv': 'tv', 'inverter': 'inverter', 'bell': 'bell', 'lock': 'lock',
@@ -493,6 +712,9 @@ ALIASES = {  # older scene names that keep their v2 drawing
 
 
 def scene_all(kind):
+    s = scene_v4(kind)
+    if s is not None:
+        return s
     s = scene_v3(kind)
     return s if s is not None else scene(ALIASES[kind])
 
@@ -508,18 +730,118 @@ KINDS = [
     'lock', 'door', 'curtain', 'shelf', 'bed', 'drill',
     # waterproofing services
     'tiles', 'silicone', 'leakCheck',
+    # WorkLife catalogue: furniture assembly trade and new services
+    'furniture_assembly', 'wardrobe', 'sofa', 'dining', 'officeChair', 'studyTable', 'bookshelf', 'tvUnit', 'cot', 'gym',
+    'cctv', 'chandelier', 'tubelight', 'exhaust', 'smart', 'solar',
+    'shower', 'tank', 'washer', 'ro',
+    'mirror', 'window', 'hanger', 'frame', 'mandir', 'kitchen', 'ceiling', 'woodCheck',
     # home banners
     'toolbox', 'winter', 'summer', 'monsoon',
 ]
 
 
+# ---------------------------------------------------------------- colour
+# Every picture gets one accent hue (its objects, shirts and backdrop tint), so a grid of services reads
+# colourful while the technicians' navy overalls keep the brand. Trades keep a fixed hue; services rotate.
+HUES = {
+    'teal': dict(main='#14A3A3', dark='#0E7C7C', light='#93DEDC', bg='#E4F6F6', bg2='#C6ECEB', floor='#A2DAD8', wall='#F2FBFB'),
+    'amber': dict(main='#E9A621', dark='#B87F0F', light='#F7D98F', bg='#FFF6E0', bg2='#FCEAB8', floor='#F2D79A', wall='#FFFBF0'),
+    'orange': dict(main='#F08A3E', dark='#C9661E', light='#FBC79B', bg='#FFF1E6', bg2='#FDDDC4', floor='#F5CDAE', wall='#FFF8F2'),
+    'blue': dict(main='#2F7FE0', dark='#1D5FB0', light='#A8CBF5', bg='#E8F1FD', bg2='#CFE2FA', floor='#B5D0F2', wall='#F4F8FE'),
+    'green': dict(main='#2FA66A', dark='#1E7F4F', light='#9EDDBB', bg='#E8F7EE', bg2='#CDEEDB', floor='#A9DCBF', wall='#F3FBF6'),
+    'purple': dict(main='#7C5CD6', dark='#5B3FB0', light='#C7B8F2', bg='#F1EDFD', bg2='#DFD6FA', floor='#C9BCF1', wall='#F8F6FE'),
+    'rose': dict(main='#E5534B', dark='#B93A33', light='#F6B1AC', bg='#FDECEB', bg2='#F9D4D1', floor='#F0B9B5', wall='#FEF6F5'),
+}
+ROTATION = ['orange', 'teal', 'purple', 'green', 'rose', 'amber', 'blue']
+TRADE_HUES = {'plumbing': 'teal', 'electrical': 'amber', 'carpentry': 'orange', 'waterproofing': 'blue', 'cleaning': 'green', 'furniture_assembly': 'purple'}
+
+
+def hue_of(kind):
+    return TRADE_HUES.get(kind) or ROTATION[KINDS.index(kind) % len(ROTATION)]
+
+
+def recolour(body, swaps):
+    # Two passes through placeholders, so a colour that is both a source and a target is not swapped twice.
+    for i, (a, _) in enumerate(swaps):
+        body = body.replace(a, f'@{i}@')
+    for i, (_, b) in enumerate(swaps):
+        body = body.replace(f'@{i}@', b)
+    return body
+
+
+def colour_swaps(kind):
+    h = HUES[hue_of(kind)]
+    return [('#2F5B9E', h['main']), ('#6E92CC', h['main']), ('#1D3B6F', h['dark']), ('#A9C2EE', h['light']), ('#8FB0E3', h['light']),
+            ('#E7EEF9', h['bg']), ('#EAF0F9', h['bg']), ('#D3E0F3', h['bg2']), ('#C5D2E6', h['floor']), ('#F1F5FB', h['wall'])]
+
+
+# Grey counterparts of every backdrop shade, for pictures on neutral cards.
+NEUTRAL_SWAPS = [(h[k], g) for h in HUES.values() for k, g in (('bg', '#E8EBF0'), ('bg2', '#DADFE7'), ('floor', '#C9D0DB'), ('wall', '#F7F8FB'))]
+
+DARK_KINDS = list(TRADE_HUES)
+
+
+# ---------------------------------------------------------------- trade badges
+# One bold object per trade, centred with room around it, for the navy circles on the home screen.
+# Drawn on a 100 x 100 canvas with no backdrop: the circle behind it comes from the app.
+def glow_disc(cx, cy, r, c, op):
+    return f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{c}" opacity="{op}"/>'
+
+
+def badge(kind):
+    W = '#FFFFFF'
+    if kind == 'electrical':  # light bulb, glowing
+        b = glow_disc(50, 42, 30, '#FFD54A', 0.16) + glow_disc(50, 42, 24, '#FFD54A', 0.18)
+        b += path('M50 20 C38 20 30 29 30 40 C30 48 35 53 39 58 L39 63 L61 63 L61 58 C65 53 70 48 70 40 C70 29 62 20 50 20 Z', '#FFD54A')
+        b += path('M44 26 C38 28 35 33 35 39', stroke=W, w=3.2, extra='opacity="0.7"')
+        b += path('M44 58 L44 47 L50 52 L56 47 L56 58', stroke='#E59A12', w=2.6)
+        b += rect(39, 63, 22, 5, '#DCE3EE', 2) + rect(40, 68, 20, 5, '#B9C3D3', 2) + rect(39, 73, 22, 5, '#DCE3EE', 2)
+        b += path('M45 78 L55 78 L52 83 L48 83 Z', '#8792A2')
+        return b
+    if kind == 'plumbing':  # tap with a falling drop
+        b = rect(14, 38, 10, 20, '#B9C3D3', 3) + rect(22, 41, 8, 14, '#DCE3EE', 2)
+        b += path('M28 40 L62 40 Q74 40 74 52 L74 60 L62 60 L62 54 Q62 52 60 52 L28 52 Z', '#E9EEF5')
+        b += path('M32 43 L60 43', stroke=W, w=2.4, extra='opacity="0.9"') + rect(62, 58, 12, 5, '#B9C3D3', 2)
+        b += rect(46, 30, 6, 10, '#B9C3D3', 1) + rect(36, 24, 26, 8, '#14C2C2', 4) + circ(49, 28, 2.4, W)
+        b += path('M68 68 Q74 76 74 80 A6 6 0 0 1 62 80 Q62 76 68 68 Z', '#5ED3F0') + path('M66 78 Q66 80 67.5 81.5', stroke=W, w=1.6)
+        return b
+    if kind == 'carpentry':  # hand saw
+        teeth = ''.join(f'L{22 + i * 5 + 2.5} {64 + i * 0.6} L{22 + i * 5 + 5} {61 + i * 0.6} ' for i in range(9))
+        g = 'transform="translate(-5 5) rotate(-20 50 50)"'
+        b = f'<g {g}>' + path(f'M20 40 L68 33 L68 {61 + 9 * 0.6:.1f} {teeth}L20 61 Z', '#DCE3EE')
+        b += path('M24 44 L64 38.5', stroke='#FFFFFF', w=2.6, extra='opacity="0.8"') + circ(30, 52, 1.6, '#B9C3D3') + circ(36, 51, 1.6, '#B9C3D3')
+        b += path('M66 28 L84 28 Q90 28 90 34 L90 60 Q90 66 84 66 L66 66 Z', '#F08A3E') + rect(72, 38, 11, 18, '#1D3B6F', 5)
+        b += path('M70 31 L84 31', stroke='#FBC79B', w=2.2) + '</g>'
+        return b
+    if kind == 'furniture_assembly':  # wardrobe
+        b = rect(27, 18, 46, 60, '#8E6CE0', 6) + rect(27, 18, 46, 8, '#A88BEB', 6) + rect(31, 26, 18, 48, '#A88BEB', 3) + rect(51, 26, 18, 48, '#A88BEB', 3)
+        b += rect(33, 28, 3, 40, W, 1.5, 'opacity="0.35"') + circ(46, 50, 2.4, '#FFD54A') + circ(54, 50, 2.4, '#FFD54A')
+        b += rect(31, 78, 6, 6, '#5B3FB0', 2) + rect(63, 78, 6, 6, '#5B3FB0', 2)
+        return b
+    if kind == 'waterproofing':  # water drop
+        b = path('M50 16 Q70 40 70 56 A20 20 0 0 1 30 56 Q30 40 50 16 Z', '#4FA3FF') + path('M41 50 Q38 58 42 64', stroke=W, w=3.4, extra='opacity="0.8"')
+        return b
+    if kind == 'cleaning':  # spray bottle
+        b = rect(34, 42, 30, 40, '#3CC47E', 6) + rect(38, 52, 22, 16, W, 3, 'opacity="0.9"') + rect(42, 32, 14, 12, '#DCE3EE', 2)
+        b += path('M42 32 L42 24 L66 24 L66 30 L56 30 L56 32 Z', '#E9EEF5') + path('M44 30 L36 40', stroke='#DCE3EE', w=3) + circ(74, 22, 2, W) + circ(76, 29, 1.6, W) + circ(73, 15, 1.4, W)
+        return b
+    raise KeyError(kind)
+
+
+def badge_svg(kind):
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">{badge(kind)}</svg>'
+
+
 def svg(kind):
-    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="6 6 150 140">{scene_all(kind)}</svg>'
+    body = recolour(scene_all(kind), colour_swaps(kind))
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="6 6 150 140">{body}</svg>'
 
 
 if __name__ == '__main__':
     html_out, ts_out = sys.argv[1], sys.argv[2]
-    cells = ''.join(f'<figure>{svg(k)}<figcaption>{k}</figcaption></figure>' for k in KINDS)
+    cells = ''.join(f'<figure style="background:#1D3B6F;border-radius:50%">{badge_svg(k)}<figcaption style="color:#fff">{k}</figcaption></figure>' for k in DARK_KINDS)
+    cells += ''.join(f'<figure>{svg(k)}<figcaption>{k}</figcaption></figure>' for k in KINDS)
+    cells += ''.join(f'<figure style="background:#F2F4F8">{recolour(svg(k), NEUTRAL_SWAPS)}<figcaption>{k} grey</figcaption></figure>' for k in KINDS[5:19])
     with open(html_out, 'w', encoding='utf-8') as fh:
         fh.write('<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font:12px sans-serif;background:#F1F1F1;margin:8px}'
                  '.g{display:grid;grid-template-columns:repeat(7,104px);gap:5px}figure{margin:0;background:#fff;border-radius:12px;padding:3px}'
@@ -531,4 +853,13 @@ if __name__ == '__main__':
         for k in KINDS:
             fh.write(f'  {k}: `{svg(k)}`,\n')
         fh.write('} as const;\n\nexport type ServiceArtKind = keyof typeof SERVICE_SCENES;\n')
+        fh.write("\n/** One bold object per trade, for a navy circle (the home screen's quick-fix row). */\n")
+        fh.write('export const SERVICE_SCENES_ON_NAVY: Partial<Record<ServiceArtKind, string>> = {\n')
+        for k in DARK_KINDS:
+            fh.write(f'  {k}: `{badge_svg(k)}`,\n')
+        fh.write('};\n\n/** Backdrop shades and their grey counterparts, for pictures on neutral cards. */\n')
+        fh.write('export const NEUTRAL_BACKDROP: ReadonlyArray<readonly [string, string]> = [\n')
+        for a_, b_ in NEUTRAL_SWAPS:
+            fh.write(f"  ['{a_}', '{b_}'],\n")
+        fh.write('];\n')
     print('ok', len(KINDS))
