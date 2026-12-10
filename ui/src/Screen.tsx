@@ -14,15 +14,20 @@ export interface ScreenProps {
    * the top safe area (wrap its content in a top-edge SafeAreaView). Only used with `scroll`.
    */
   hero?: ReactNode;
+  /** Plain white page, for simple form screens such as login. */
+  plain?: boolean;
 }
 
 /** Standard page: safe area, theme background, keyboard handling, consistent padding. */
-export function Screen({ children, footer, scroll = true, hero }: PropsWithChildren<ScreenProps>) {
+export function Screen({ children, footer, scroll = true, hero, plain = false }: PropsWithChildren<ScreenProps>) {
   const { colors, spacing } = useTheme();
   const padding = { paddingHorizontal: spacing.lg };
 
   return (
-    <SafeAreaView style={[styles.root, { backgroundColor: colors.background }]} edges={hero && scroll ? ['bottom'] : ['top', 'bottom']}>
+    <SafeAreaView
+      style={[styles.root, { backgroundColor: plain ? colors.surface : colors.background }]}
+      edges={hero && scroll ? ['bottom'] : ['top', 'bottom']}
+    >
       <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {scroll ? (
           hero ? (

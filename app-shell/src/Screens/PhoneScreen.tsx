@@ -4,9 +4,8 @@ import { isValidIndianMobile } from '@fixzeo/shared';
 import { AppText, Button, Screen, TextField, useTheme } from '@fixzeo/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Smartphone } from 'lucide-react-native';
+import { View } from 'react-native';
 
-import { PageHeader, Panel } from '../Components/Surfaces';
 import { TopBar } from '../Components/TopBar';
 import { getAuthErrorMessageKey } from '../Errors/ErrorMessageKeys';
 
@@ -23,7 +22,7 @@ export function PhoneScreen() {
   const { mode } = useLocalSearchParams<{ mode?: string }>();
   const { sendOtp } = useAuth();
   const { t } = useTranslation();
-  const { colors, spacing } = useTheme();
+  const { spacing } = useTheme();
   const [digits, setDigits] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -38,7 +37,10 @@ export function PhoneScreen() {
     setLoading(true);
     try {
       const { phone, resendAfterSeconds } = await sendOtp(digits);
-      router.push({ pathname: '/otp', params: { phone, resend: String(resendAfterSeconds) } });
+      router.push({
+        pathname: '/otp',
+        params: { phone, resend: String(resendAfterSeconds) },
+      });
     } catch (e) {
       setError(t(getAuthErrorMessageKey(e)));
     } finally {
@@ -47,42 +49,41 @@ export function PhoneScreen() {
   }
 
   return (
-    <Screen
-      footer={
-        <Button
-          size="large"
-          label={t('auth.phone.cta')}
-          loading={loading}
-          disabled={digits.length !== 10}
-          onPress={submit}
-        />
-      }
-    >
+    <Screen plain>
       <TopBar back />
-      <PageHeader
-        icon={<Smartphone color={colors.primary} size={24} />}
-        title={t(mode === 'signup' ? 'auth.phone.titleSignup' : mode === 'login' ? 'auth.phone.titleLogin' : 'auth.phone.title')}
-        subtitle={t('auth.phone.subtitle')}
-      />
-      <Panel style={{ gap: spacing.md }}>
-      <TextField
-        label={t('auth.phone.label')}
-        prefix="+91"
-        placeholder={t('auth.phone.placeholder')}
-        value={digits}
-        onChangeText={(text) => {
-          setDigits(toLocalDigits(text));
-          if (error) setError(null);
+      <View
+        style={{
+          gap: spacing.sm,
+          marginTop: spacing.lg,
+          marginBottom: spacing.xl,
         }}
-        keyboardType="phone-pad"
-        textContentType="telephoneNumber"
-        autoComplete="tel"
-        autoFocus
-        returnKeyType="done"
-        onSubmitEditing={submit}
-        error={error}
-      />
-      </Panel>
+      >
+        <AppText variant="title" accessibilityRole="header">
+          {t(mode === 'signup' ? 'auth.phone.titleSignup' : mode === 'login' ? 'auth.phone.titleLogin' : 'auth.phone.title')}
+        </AppText>
+        <AppText tone="muted">{t('auth.phone.subtitle')}</AppText>
+      </View>
+      <View style={{ gap: spacing.xl }}>
+        <TextField
+          outlined
+          label={t('auth.phone.label')}
+          prefix="+91"
+          placeholder={t('auth.phone.placeholder')}
+          value={digits}
+          onChangeText={(text) => {
+            setDigits(toLocalDigits(text));
+            if (error) setError(null);
+          }}
+          keyboardType="phone-pad"
+          textContentType="telephoneNumber"
+          autoComplete="tel"
+          autoFocus
+          returnKeyType="done"
+          onSubmitEditing={submit}
+          error={error}
+        />
+        <Button size="large" label={t('auth.phone.cta')} loading={loading} disabled={digits.length !== 10} onPress={submit} />
+      </View>
     </Screen>
   );
 }

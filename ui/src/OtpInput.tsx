@@ -12,6 +12,8 @@ export interface OtpInputProps {
   autoFocus?: boolean;
   accessibilityLabel: string;
   onComplete?: (value: string) => void;
+  /** White boxes with a thin border, as on the login screens. */
+  outlined?: boolean;
 }
 
 /**
@@ -26,6 +28,7 @@ export function OtpInput({
   autoFocus = true,
   accessibilityLabel,
   onComplete,
+  outlined = false,
 }: OtpInputProps) {
   const { colors, radius, spacing, typography } = useTheme();
   const ref = useRef<TextInputInstance>(null);
@@ -44,8 +47,18 @@ export function OtpInput({
                 styles.box,
                 {
                   borderRadius: radius.md,
-                  backgroundColor: char ? colors.primarySoft : colors.surfaceRaised,
-                  borderColor: error ? colors.danger : isActive ? colors.primary : char ? colors.primarySoft : colors.surfaceRaised,
+                  backgroundColor: outlined ? colors.surface : char ? colors.primarySoft : colors.surfaceRaised,
+                  borderColor: error
+                    ? colors.danger
+                    : isActive
+                      ? colors.primary
+                      : outlined
+                        ? char
+                          ? colors.text
+                          : colors.border
+                        : char
+                          ? colors.primarySoft
+                          : colors.surfaceRaised,
                 },
               ]}
             >
@@ -77,6 +90,12 @@ export function OtpInput({
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'center' },
-  box: { width: 48, height: 56, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  box: {
+    width: 48,
+    height: 56,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   hidden: { position: 'absolute', opacity: 0, width: 1, height: 1 },
 });

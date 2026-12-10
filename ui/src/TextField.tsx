@@ -10,19 +10,21 @@ export interface TextFieldProps extends Omit<TextInputProps, 'style'> {
   prefix?: ReactNode;
   error?: string | null;
   helper?: string;
+  /** White field with a thin border and a bold label, as on the login screens. */
+  outlined?: boolean;
 }
 
 export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function TextField(
-  { label, prefix, error, helper, onFocus, onBlur, ...rest },
+  { label, prefix, error, helper, outlined = false, onFocus, onBlur, ...rest },
   ref,
 ) {
   const { colors, radius, spacing, typography, touchTarget } = useTheme();
   const [focused, setFocused] = useState(false);
-  const borderColor = error ? colors.danger : focused ? colors.primary : colors.surfaceRaised;
+  const borderColor = error ? colors.danger : focused ? colors.primary : outlined ? colors.border : colors.surfaceRaised;
 
   return (
     <View style={{ gap: spacing.sm }}>
-      <AppText variant="label" tone="muted">
+      <AppText variant={outlined ? 'bodyStrong' : 'label'} tone={outlined ? 'default' : 'muted'}>
         {label}
       </AppText>
       <View
@@ -31,14 +33,22 @@ export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function 
           {
             minHeight: touchTarget.large,
             borderRadius: radius.md,
-            backgroundColor: focused ? colors.surface : colors.surfaceRaised,
+            backgroundColor: focused || outlined ? colors.surface : colors.surfaceRaised,
             borderColor,
-            boxShadow: focused && !error ? `0px 0px 0px 4px ${colors.primarySoft}` : 'none',
+            boxShadow: focused && !error && !outlined ? `0px 0px 0px 4px ${colors.primarySoft}` : 'none',
           },
         ]}
       >
         {prefix ? (
-          <View style={[styles.prefix, { paddingHorizontal: spacing.lg, borderRightColor: colors.primarySoft }]}>
+          <View
+            style={[
+              styles.prefix,
+              {
+                paddingHorizontal: spacing.lg,
+                borderRightColor: outlined ? colors.border : colors.primarySoft,
+              },
+            ]}
+          >
             {typeof prefix === 'string' ? <AppText variant="bodyStrong">{prefix}</AppText> : prefix}
           </View>
         ) : null}
@@ -79,8 +89,17 @@ export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function 
 });
 
 const styles = StyleSheet.create({
-  field: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, overflow: 'hidden' },
-  prefix: { alignSelf: 'stretch', justifyContent: 'center', borderRightWidth: 1 },
+  field: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    overflow: 'hidden',
+  },
+  prefix: {
+    alignSelf: 'stretch',
+    justifyContent: 'center',
+    borderRightWidth: 1,
+  },
   // Transparent outline hides the browser's own focus ring on web; the field border shows focus instead.
   input: { flex: 1, alignSelf: 'stretch', outlineColor: 'transparent' },
 });

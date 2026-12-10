@@ -4,10 +4,8 @@ import { formatIndianMobile, normalizeIndianMobile } from '@fixzeo/shared';
 import { AppText, Button, OtpInput, Screen, useTheme } from '@fixzeo/ui';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { MessageSquareLock } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
 
-import { IconBadge, Panel } from '../Components/Surfaces';
 import { TopBar } from '../Components/TopBar';
 import { getAuthErrorMessageKey } from '../Errors/ErrorMessageKeys';
 
@@ -24,7 +22,7 @@ function OtpForm({ phone, initialResend }: { phone: string; initialResend: numbe
   const router = useRouter();
   const { verifyOtp, sendOtp, isTestMode } = useAuth();
   const { t } = useTranslation();
-  const { colors, spacing } = useTheme();
+  const { spacing } = useTheme();
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -65,24 +63,26 @@ function OtpForm({ phone, initialResend }: { phone: string; initialResend: numbe
   }
 
   return (
-    <Screen
-      footer={
-        <Button
-          size="large"
-          label={t('auth.otp.cta')}
-          loading={loading}
-          disabled={code.length !== OTP_LENGTH}
-          onPress={() => verify()}
-        />
-      }
-    >
+    <Screen plain>
       <TopBar back />
-      <View style={{ gap: spacing.sm, marginTop: spacing.sm, marginBottom: spacing.xl }}>
-        <IconBadge icon={<MessageSquareLock color={colors.primary} size={24} />} size={52} />
-        <AppText variant="title" accessibilityRole="header" style={{ marginTop: spacing.sm }}>
+      <View
+        style={{
+          gap: spacing.sm,
+          marginTop: spacing.lg,
+          marginBottom: spacing.xl,
+        }}
+      >
+        <AppText variant="title" accessibilityRole="header">
           {t('auth.otp.title')}
         </AppText>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            gap: spacing.sm,
+            alignItems: 'center',
+          }}
+        >
           <AppText tone="muted">{t('auth.otp.subtitle', { phone: formatIndianMobile(phone) })}</AppText>
           <Pressable accessibilityRole="button" hitSlop={8} onPress={() => router.back()}>
             <AppText tone="primary" variant="bodyStrong">
@@ -92,8 +92,11 @@ function OtpForm({ phone, initialResend }: { phone: string; initialResend: numbe
         </View>
       </View>
 
-      <Panel style={{ paddingVertical: spacing.xl }}>
+      <AppText variant="bodyStrong" style={{ marginBottom: spacing.sm }}>
+        {t('auth.otp.label')}
+      </AppText>
       <OtpInput
+        outlined
         value={code}
         length={OTP_LENGTH}
         onChange={(v) => {
@@ -104,7 +107,10 @@ function OtpForm({ phone, initialResend }: { phone: string; initialResend: numbe
         error={!!error}
         accessibilityLabel={t('auth.otp.label')}
       />
-      </Panel>
+
+      <View style={{ marginTop: spacing.xl }}>
+        <Button size="large" label={t('auth.otp.cta')} loading={loading} disabled={code.length !== OTP_LENGTH} onPress={() => verify()} />
+      </View>
 
       <View style={{ gap: spacing.md, marginTop: spacing.lg, alignItems: 'center' }}>
         {error ? (
