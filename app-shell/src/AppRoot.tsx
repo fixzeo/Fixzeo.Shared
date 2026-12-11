@@ -171,7 +171,7 @@ function Gate({ area, children }: { area: 'auth' | 'onboarding' | 'app'; childre
 function LoadingView() {
   const { colors } = useTheme();
   return (
-    <View style={[styles.center, { backgroundColor: colors.background }]}>
+    <View style={[styles.center, { backgroundColor: colors.surface }]}>
       <ActivityIndicator size="large" color={colors.primary} />
     </View>
   );
@@ -182,7 +182,7 @@ function AccountErrorView() {
   const { t } = useTranslation();
   const { colors, spacing } = useTheme();
   return (
-    <View style={[styles.center, { backgroundColor: colors.background, padding: spacing.xl, gap: spacing.lg }]}>
+    <View style={[styles.center, { backgroundColor: colors.surface, padding: spacing.xl, gap: spacing.lg }]}>
       <AppText align="center" tone="muted">
         {t('common.errors.network')}
       </AppText>
@@ -197,7 +197,7 @@ export function AuthStack() {
   const { colors } = useTheme();
   return (
     <Gate area="auth">
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.surface } }}>
         <Stack.Screen name="welcome" />
         <Stack.Screen name="login" />
         <Stack.Screen name="otp" />
@@ -211,7 +211,7 @@ export function OnboardingStack() {
   const { colors } = useTheme();
   return (
     <Gate area="onboarding">
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.surface } }} />
     </Gate>
   );
 }
