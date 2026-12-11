@@ -36,7 +36,7 @@ export function NameScreen() {
   }
 
   return (
-    <Screen plain>
+    <Screen>
       <View style={{ gap: spacing.sm, marginTop: spacing.xl, marginBottom: spacing.xl }}>
         <AppText variant="title" accessibilityRole="header">
           {t('onboarding.name.title')}

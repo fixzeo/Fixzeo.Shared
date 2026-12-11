@@ -63,7 +63,7 @@ function OtpForm({ phone, initialResend }: { phone: string; initialResend: numbe
   }
 
   return (
-    <Screen plain>
+    <Screen>
       <TopBar back />
       <View
         style={{

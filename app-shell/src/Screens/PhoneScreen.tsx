@@ -49,7 +49,7 @@ export function PhoneScreen() {
   }
 
   return (
-    <Screen plain>
+    <Screen>
       <TopBar back />
       <View
         style={{
