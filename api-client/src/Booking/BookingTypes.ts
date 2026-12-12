@@ -125,6 +125,22 @@ export type BookingErrorCode =
   | 'invalid_last4'
   | 'check_already_passed'
   | 'photo_not_found'
+  | 'not_active'
+  | 'crew_exists'
+  | 'in_a_crew'
+  | 'not_a_leader'
+  | 'invalid_name'
+  | 'invalid_phone'
+  | 'own_phone'
+  | 'already_member'
+  | 'too_many_invites'
+  | 'not_a_pro'
+  | 'not_in_crew'
+  | 'not_verified'
+  | 'person_busy'
+  | 'too_many_partners'
+  | 'already_on_job'
+  | 'wrong_trade'
   | 'network'
   | 'not_configured'
   | 'unknown';
@@ -162,6 +178,22 @@ const SERVER_CODES: readonly BookingErrorCode[] = [
   'invalid_last4',
   'check_already_passed',
   'photo_not_found',
+  'not_active',
+  'crew_exists',
+  'in_a_crew',
+  'not_a_leader',
+  'invalid_name',
+  'invalid_phone',
+  'own_phone',
+  'already_member',
+  'too_many_invites',
+  'not_a_pro',
+  'not_in_crew',
+  'not_verified',
+  'person_busy',
+  'too_many_partners',
+  'already_on_job',
+  'wrong_trade',
 ];
 
 export class BookingError extends Error {
@@ -252,6 +284,10 @@ export interface LiveStatus {
   extension: ExtensionRequest | null;
   /** An instant booking nobody accepted in time: no more experts are alerted until the customer chooses. */
   searchExpired: boolean;
+  /** The team the expert works for (or leads). */
+  crew: { name: string; leaderName: string } | null;
+  /** Team members coming along with the expert, each a verified Fixzeo pro. */
+  partners: JobPartner[];
 }
 
 /** Whether "now" can work for a home and trade, checked before booking. */
@@ -358,6 +394,82 @@ export interface ProJob {
   extension: { id: string; status: 'pending' | 'declined'; slotStart: string } | null;
   /** Notes from the last approved request: what was done and what is left. */
   handover: { done: string; left: string } | null;
+  /** 'lead': this pro's own job. 'partner': he goes along with the job's expert (leadName). */
+  role: 'lead' | 'partner';
+  /** The job's expert (this pro, or the one a partner goes with). */
+  leadName: string;
+  /** This pro leads a team and holds the job: he can ask members to come along or take it. */
+  canAsk: boolean;
+  /** Set when the leader of a team gave this job to this member. */
+  sentBy: { crewName: string; leaderName: string } | null;
+  /** Team members going along. */
+  partners: { proId: string; name: string; photoUrl: string | null }[];
+  /** The leader's requests to members about this job: waiting, or declined in the last day. */
+  requests: CrewRequestSent[];
+}
+
+/** A team member coming along on a job, as the customer sees them. */
+export interface JobPartner {
+  name: string;
+  level: number;
+  photoUrl: string | null;
+  verified: boolean;
+}
+
+/** 'join': come along with me. 'transfer': take this job. */
+export type CrewRequestKind = 'join' | 'transfer';
+
+export interface CrewRequestSent {
+  id: string;
+  kind: CrewRequestKind;
+  status: 'pending' | 'declined';
+  proId: string;
+  name: string;
+}
+
+/** A leader's request waiting for this member's answer. Only the area is shown until he accepts. */
+export interface CrewRequestForMe {
+  id: string;
+  kind: CrewRequestKind;
+  leaderName: string;
+  crewName: string;
+  trade: Trade;
+  jobType: JobType;
+  requestedNow: boolean;
+  slotStart: string | null;
+  area: string;
+  /** Labour total, for 'transfer' only (he would be paid for the job). */
+  estimatePaise: number | null;
+  items: ProJob['items'];
+}
+
+/** A pro in the team the signed-in pro leads. */
+export interface CrewMember {
+  proId: string;
+  name: string;
+  photoUrl: string | null;
+  trades: Trade[];
+  level: number;
+  /** Active and passed all four checks: can be asked. */
+  verified: boolean;
+  /** On a visit right now. */
+  busy: boolean;
+}
+
+export interface LedCrew {
+  id: string;
+  name: string;
+  members: CrewMember[];
+  invites: { id: string; phoneLast4: string }[];
+  /** Jobs this leader gave to members, still open. */
+  jobsOut: { jobId: string; status: JobStatus; trade: Trade; memberName: string; slotStart: string | null; requestedNow: boolean }[];
+}
+
+export interface MyCrew {
+  led: LedCrew | null;
+  memberOf: { crewId: string; name: string; leaderName: string } | null;
+  invitesForMe: { id: string; crewName: string; leaderName: string }[];
+  requestsForMe: CrewRequestForMe[];
 }
 
 /** A service the pro may put on a quote, with the price range the server accepts. */
@@ -412,6 +524,24 @@ export interface ProClient {
   submitIdentity(document: IdDocument, last4: string, consent: boolean): Promise<void>;
   /** Upload a selfie and send it for review. */
   submitSelfie(photo: PhotoFile): Promise<void>;
+
+  // Crews
+  myCrew(): Promise<MyCrew>;
+  createCrew(name: string): Promise<void>;
+  inviteMember(phone: string): Promise<void>;
+  cancelInvite(inviteId: string): Promise<void>;
+  respondInvite(inviteId: string, accept: boolean): Promise<void>;
+  leaveCrew(): Promise<void>;
+  removeMember(proId: string): Promise<void>;
+  /** Leader: ask a member to come along ('join') or to take the job ('transfer'). */
+  askMember(jobId: string, proId: string, kind: CrewRequestKind): Promise<void>;
+  cancelRequest(requestId: string): Promise<void>;
+  /** Member: answer a leader's request. */
+  answerRequest(requestId: string, accept: boolean): Promise<void>;
+  /** A partner stops going along (himself), or the job's expert takes him off. */
+  partnerOff(jobId: string, proId: string): Promise<void>;
+  /** Member: "Can't go", the job goes back to the leader. */
+  returnJob(jobId: string): Promise<void>;
 }
 
 /** Random UUID v4. Uses the platform's crypto when present. */

@@ -227,6 +227,8 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
         late: boolean;
         search_expired: boolean;
         extension: { id: string; reason: ExtensionReason; done: string; left: string; slot_start: string; slot_end: string } | null;
+        crew: { name: string; leader_name: string } | null;
+        partners: { name: string; level: number; photo_path: string | null; verified: boolean }[] | null;
       } | null;
       if (!raw) return null;
       const times: LiveStatus['times'] = {};
@@ -255,6 +257,15 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
         nextVisit: raw.next_visit_start ? { start: raw.next_visit_start, end: raw.next_visit_end } : null,
         late: !!raw.late,
         searchExpired: !!raw.search_expired,
+        crew: raw.crew ? { name: raw.crew.name, leaderName: raw.crew.leader_name } : null,
+        partners: await Promise.all(
+          (raw.partners ?? []).map(async (p) => ({
+            name: p.name,
+            level: p.level,
+            verified: !!p.verified,
+            photoUrl: p.photo_path ? await photoUrl(p.photo_path) : null,
+          })),
+        ),
         extension: raw.extension
           ? {
               id: raw.extension.id,

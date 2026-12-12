@@ -13,6 +13,12 @@ const OPEN: CaseStatus[] = ['new', 'triaged', 'inspection_booked', 'scheduled'];
 /** The demo jobs are always one visit with no request for another day. */
 const SINGLE_VISIT = { visitNo: 1, nextVisit: null, late: false, extension: null, searchExpired: false } as const;
 
+/** Demo team: on "now" plumbing bookings the expert brings a team member along. */
+const DEMO_CREW = { name: 'Ramesh Repairs (demo)', leaderName: 'Ramesh Kumar' };
+// A simple drawn face (base64: React Native Web's Image does not show plain-text SVG data URLs).
+const DEMO_PARTNER_FACE =
+  'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiBmaWxsPSIjZGZlN2YzIi8+PGNpcmNsZSBjeD0iMzIiIGN5PSIyNSIgcj0iMTIiIGZpbGw9IiNiOThhNmEiLz48cGF0aCBkPSJNMTAgNjRjMi0xNCAxMS0yMSAyMi0yMXMyMCA3IDIyIDIxeiIgZmlsbD0iIzJmNWZhOCIvPjwvc3ZnPg==';
+
 export function createDevBookingClient({
   storage,
   latencyMs = 400,
@@ -171,7 +177,7 @@ export function createDevBookingClient({
       const elapsed = (Date.now() - t0) / 1000;
       const at = (s: number) => new Date(t0 + s * 1000).toISOString();
       if (found.status === 'cancelled') {
-        return { jobId: caseId, status: 'cancelled', searchStartedAt: at(0), prosAlerted: 3, startCode: null, pro: null, times: {}, ...SINGLE_VISIT };
+        return { jobId: caseId, status: 'cancelled', searchStartedAt: at(0), prosAlerted: 3, startCode: null, pro: null, times: {}, ...SINGLE_VISIT, crew: null, partners: [] };
       }
       const status = elapsed < 8 ? 'requested' : elapsed < 20 ? 'accepted' : 'en_route';
       return {
@@ -183,6 +189,11 @@ export function createDevBookingClient({
         pro: status === 'requested' ? null : { name: 'Ramesh Kumar (demo)', level: 3, jobsDone: 128, photoUrl: null, verified: true },
         times: status === 'requested' ? {} : status === 'accepted' ? { accepted: at(8) } : { accepted: at(8), en_route: at(20) },
         ...SINGLE_VISIT,
+        crew: status === 'requested' ? null : DEMO_CREW,
+        partners:
+          status !== 'requested' && found.trade === 'plumbing'
+            ? [{ name: 'Suresh Yadav (demo)', level: 2, photoUrl: DEMO_PARTNER_FACE, verified: true }]
+            : [],
       };
     },
   };

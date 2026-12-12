@@ -5,10 +5,15 @@ import type { KeyValueStorage, Session } from '../Auth/AuthTypes';
 import { runSupabaseQuery as run } from './SupabaseBookingClient';
 import {
   BookingError,
+  type CrewMember,
+  type CrewRequestForMe,
+  type CrewRequestKind,
   type JobOffer,
+  type MyCrew,
   type OfferItem,
   type ProClient,
   type ProJob,
+  type PhotoFile,
   type ProProfile,
   type QuoteOption,
   type VerificationCheck,
@@ -35,6 +40,32 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
     const { data } = await supabase.auth.getSession();
     if (!data.session) throw new BookingError('unknown', 'Not signed in');
     return data.session.user.id;
+  }
+
+  async function upload(path: string, photo: PhotoFile) {
+    const type = photo.mimeType && PHOTO_TYPES[photo.mimeType] ? photo.mimeType : 'image/jpeg';
+    const fullPath = `${path}.${PHOTO_TYPES[type]}`;
+    let body: ArrayBuffer;
+    try {
+      body = await (await fetch(photo.uri)).arrayBuffer();
+    } catch {
+      throw new BookingError('unknown', 'Could not read the photo');
+    }
+    const { error } = await supabase.storage.from('pro-photos').upload(fullPath, body, { contentType: type, upsert: false });
+    if (error) throw new BookingError('unknown', error.message);
+    return fullPath;
+  }
+
+  // Short-lived links to private photos (team members' faces), reused for 50 minutes.
+  const photoLinks = new Map<string, { url: string; until: number }>();
+  async function photoUrl(path: string | null): Promise<string | null> {
+    if (!path) return null;
+    const cached = photoLinks.get(path);
+    if (cached && cached.until > Date.now()) return cached.url;
+    const { data, error } = await supabase.storage.from('pro-photos').createSignedUrl(path, 3600);
+    if (error || !data) return null;
+    photoLinks.set(path, { url: data.signedUrl, until: Date.now() + 50 * 60 * 1000 });
+    return data.signedUrl;
   }
 
   return {
@@ -106,8 +137,14 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
         visit_no: number;
         extension: { id: string; status: 'pending' | 'declined'; slot_start: string } | null;
         handover: { done: string; left: string } | null;
+        role: ProJob['role'];
+        lead_name: string;
+        can_ask: boolean;
+        sent_by: { crew_name: string; leader_name: string } | null;
+        partners: { pro_id: string; name: string; photo_path: string | null }[] | null;
+        requests: { id: string; kind: CrewRequestKind; status: 'pending' | 'declined'; pro_id: string; name: string }[] | null;
       }[];
-      return (raw ?? []).map<ProJob>((j) => ({
+      return Promise.all((raw ?? []).map<Promise<ProJob>>(async (j) => ({
         jobId: j.job_id,
         status: j.status,
         trade: j.trade,
@@ -136,7 +173,15 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
         visitNo: j.visit_no ?? 1,
         extension: j.extension ? { id: j.extension.id, status: j.extension.status, slotStart: j.extension.slot_start } : null,
         handover: j.handover,
-      }));
+        role: j.role ?? 'lead',
+        leadName: j.lead_name,
+        canAsk: !!j.can_ask,
+        sentBy: j.sent_by ? { crewName: j.sent_by.crew_name, leaderName: j.sent_by.leader_name } : null,
+        partners: await Promise.all(
+          (j.partners ?? []).map(async (p) => ({ proId: p.pro_id, name: p.name, photoUrl: await photoUrl(p.photo_path) })),
+        ),
+        requests: (j.requests ?? []).map((r) => ({ id: r.id, kind: r.kind, status: r.status, proId: r.pro_id, name: r.name })),
+      })));
     },
 
     async advance(jobId, to, code) {
@@ -211,16 +256,7 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
     },
     async submitSelfie(photo) {
       const id = await userId();
-      const type = photo.mimeType && PHOTO_TYPES[photo.mimeType] ? photo.mimeType : 'image/jpeg';
-      const path = `${id}/selfie-${Date.now()}.${PHOTO_TYPES[type]}`;
-      let body: ArrayBuffer;
-      try {
-        body = await (await fetch(photo.uri)).arrayBuffer();
-      } catch {
-        throw new BookingError('unknown', 'Could not read the photo');
-      }
-      const { error } = await supabase.storage.from('pro-photos').upload(path, body, { contentType: type, upsert: false });
-      if (error) throw new BookingError('unknown', error.message);
+      const path = await upload(`${id}/selfie-${Date.now()}`, photo);
       await run(supabase.rpc('submit_selfie', { p_path: path }));
     },
     async pingLocation(where) {
@@ -232,6 +268,110 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
         }),
       );
     },
+
+    async myCrew() {
+      const raw = (await run(supabase.rpc('my_crew'))) as {
+        led: {
+          id: string;
+          name: string;
+          members: { pro_id: string; name: string; photo_path: string | null; trades: Trade[]; level: number; active: boolean; verified: boolean; busy: boolean }[];
+          invites: { id: string; phone_last4: string }[];
+          jobs_out: { job_id: string; status: ProJob['status']; trade: Trade; member_name: string; slot_start: string | null; requested_now: boolean }[];
+        } | null;
+        member_of: { crew_id: string; name: string; leader_name: string } | null;
+        invites_for_me: { id: string; crew_name: string; leader_name: string }[];
+        requests_for_me: {
+          id: string;
+          kind: CrewRequestKind;
+          leader_name: string;
+          crew_name: string;
+          trade: Trade;
+          job_type: JobType;
+          requested_now: boolean;
+          slot_start: string | null;
+          area: string;
+          estimate_paise: number | null;
+          items: RawItem[];
+        }[];
+      };
+      const led = raw.led;
+      return {
+        led: led
+          ? {
+              id: led.id,
+              name: led.name,
+              members: await Promise.all(
+                led.members.map<Promise<CrewMember>>(async (m) => ({
+                  proId: m.pro_id,
+                  name: m.name,
+                  photoUrl: await photoUrl(m.photo_path),
+                  trades: m.trades,
+                  level: m.level,
+                  verified: m.verified && m.active,
+                  busy: m.busy,
+                })),
+              ),
+              invites: led.invites.map((i) => ({ id: i.id, phoneLast4: i.phone_last4 })),
+              jobsOut: led.jobs_out.map((j) => ({
+                jobId: j.job_id,
+                status: j.status,
+                trade: j.trade,
+                memberName: j.member_name,
+                slotStart: j.slot_start,
+                requestedNow: j.requested_now,
+              })),
+            }
+          : null,
+        memberOf: raw.member_of ? { crewId: raw.member_of.crew_id, name: raw.member_of.name, leaderName: raw.member_of.leader_name } : null,
+        invitesForMe: (raw.invites_for_me ?? []).map((i) => ({ id: i.id, crewName: i.crew_name, leaderName: i.leader_name })),
+        requestsForMe: (raw.requests_for_me ?? []).map<CrewRequestForMe>((r) => ({
+          id: r.id,
+          kind: r.kind,
+          leaderName: r.leader_name,
+          crewName: r.crew_name,
+          trade: r.trade,
+          jobType: r.job_type,
+          requestedNow: r.requested_now,
+          slotStart: r.slot_start,
+          area: r.area,
+          estimatePaise: r.estimate_paise,
+          items: toItems(r.items),
+        })),
+      } satisfies MyCrew;
+    },
+    async createCrew(name) {
+      await run(supabase.rpc('crew_create', { p_name: name }));
+    },
+    async inviteMember(phone) {
+      await run(supabase.rpc('crew_invite', { p_phone: phone }));
+    },
+    async cancelInvite(inviteId) {
+      await run(supabase.rpc('crew_cancel_invite', { p_invite: inviteId }));
+    },
+    async respondInvite(inviteId, accept) {
+      await run(supabase.rpc('crew_respond_invite', { p_invite: inviteId, p_accept: accept }));
+    },
+    async leaveCrew() {
+      await run(supabase.rpc('crew_leave'));
+    },
+    async removeMember(proId) {
+      await run(supabase.rpc('crew_remove_member', { p_pro: proId }));
+    },
+    async askMember(jobId, proId, kind) {
+      await run(supabase.rpc('crew_request', { p_job_id: jobId, p_member: proId, p_kind: kind }));
+    },
+    async cancelRequest(requestId) {
+      await run(supabase.rpc('crew_cancel_request', { p_request: requestId }));
+    },
+    async answerRequest(requestId, accept) {
+      await run(supabase.rpc('crew_answer_request', { p_request: requestId, p_accept: accept }));
+    },
+    async partnerOff(jobId, proId) {
+      await run(supabase.rpc('crew_partner_off', { p_job_id: jobId, p_pro: proId }));
+    },
+    async returnJob(jobId) {
+      await run(supabase.rpc('crew_return_job', { p_job_id: jobId }));
+    },
   };
 }
 
@@ -242,7 +382,43 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
  * Verification works like the real flow: after applying, the pro sends ID details and a selfie.
  * No staff exist in demo mode, so once both are sent the demo passes all four checks and makes
  * the pro active (reload to go online).
+ *
+ * Teams (no other demo users exist, so the other side is played by the demo):
+ *  - Leader: starting a team adds two demo members and one booked demo job. When the leader asks
+ *    a member to come along or take the job, Suresh accepts and Imran declines, 4 seconds later.
+ *  - Member: a pro without a team sees an invite from a demo team. After joining, the demo leader
+ *    asks him to come along on a job, which he can accept or decline.
  */
+const DEMO_MEMBERS: { proId: string; name: string; accepts: boolean }[] = [
+  { proId: 'dev-suresh', name: 'Suresh Kumar (demo)', accepts: true },
+  { proId: 'dev-imran', name: 'Imran Shaikh (demo)', accepts: false },
+];
+const DEMO_TEAM = { crewId: 'dev-team', name: 'Lakshmi Electricals (demo)', leaderName: 'Lakshmi Rao' };
+const ANSWER_AFTER_MS = 4000;
+
+interface DevRequest {
+  id: string;
+  proId: string;
+  name: string;
+  kind: CrewRequestKind;
+  status: 'pending' | 'declined' | 'accepted' | 'cancelled';
+  at: number;
+}
+/** The demo job, plus who the leader has asked and who goes. */
+interface DevJob {
+  job: ProJob;
+  requests: DevRequest[];
+  /** Member who took the job (it left the leader). */
+  transferredTo: string | null;
+}
+interface DevTeam {
+  /** The team this pro leads. */
+  led: { name: string; invites: { id: string; phoneLast4: string }[]; removed: string[] } | null;
+  /** The demo team this pro joined, and its leader's request to him. */
+  member: { request: { id: string; status: 'pending' | 'accepted' | 'declined' } } | null;
+  inviteDeclined: boolean;
+}
+
 export function createDevProClient({ storage }: { storage: KeyValueStorage }): ProClient {
   async function key() {
     const raw = await storage.getItem('fixzeo.session');
@@ -272,6 +448,87 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
     }
     await storage.setItem(`${await key()}.checks`, JSON.stringify(checks));
   }
+
+  async function readTeam(): Promise<DevTeam> {
+    const raw = await storage.getItem(`${await key()}.team`);
+    return raw ? (JSON.parse(raw) as DevTeam) : { led: null, member: null, inviteDeclined: false };
+  }
+  async function writeTeam(team: DevTeam) {
+    await storage.setItem(`${await key()}.team`, JSON.stringify(team));
+  }
+  async function readJob(): Promise<DevJob | null> {
+    const raw = await storage.getItem(`${await key()}.demoJob`);
+    return raw ? (JSON.parse(raw) as DevJob) : null;
+  }
+  async function writeJob(job: DevJob | null) {
+    if (job) await storage.setItem(`${await key()}.demoJob`, JSON.stringify(job));
+    else await storage.removeItem(`${await key()}.demoJob`);
+  }
+  async function trade(): Promise<Trade> {
+    return (await read())?.trades[0] ?? 'electrical';
+  }
+  function tomorrowAt10() {
+    const slot = new Date();
+    slot.setDate(slot.getDate() + 1);
+    slot.setHours(10, 0, 0, 0);
+    return slot.toISOString();
+  }
+  function demoJob(jobTrade: Trade, role: ProJob['role']): ProJob {
+    return {
+      jobId: role === 'lead' ? 'dev-crew-job' : 'dev-partner-job',
+      status: 'accepted',
+      trade: jobTrade,
+      jobType: 'quick_fix',
+      caseStatus: 'scheduled',
+      requestedNow: false,
+      slotStart: tomorrowAt10(),
+      estimatePaise: role === 'lead' ? 39900 : null,
+      description: null,
+      customerName: 'Ravi',
+      address: 'B-204, Patrika Nagar, Hitech City - 500081',
+      items: [{ name: { en: 'Fan repair (demo)', hi: 'पंखा ठीक करना (डेमो)' }, quantity: 1 }],
+      quote: null,
+      visitNo: 1,
+      extension: null,
+      handover: null,
+      role,
+      leadName: role === 'lead' ? 'You' : DEMO_TEAM.leaderName,
+      canAsk: role === 'lead',
+      sentBy: null,
+      partners: [],
+      requests: [],
+    };
+  }
+  const newId = () => `dev-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+  /** Demo members answer a few seconds after being asked. */
+  async function settle(dev: DevJob): Promise<DevJob> {
+    let changed = false;
+    for (const r of dev.requests) {
+      if (r.status !== 'pending' || Date.now() - r.at < ANSWER_AFTER_MS) continue;
+      const member = DEMO_MEMBERS.find((m) => m.proId === r.proId);
+      changed = true;
+      if (!member?.accepts || (r.kind === 'transfer' && dev.job.status !== 'accepted')) {
+        r.status = 'declined';
+        continue;
+      }
+      r.status = 'accepted';
+      if (r.kind === 'join') {
+        if (!dev.job.partners.some((p) => p.proId === r.proId)) dev.job.partners.push({ proId: r.proId, name: r.name, photoUrl: null });
+      } else {
+        dev.transferredTo = r.proId;
+        dev.job.partners = dev.job.partners.filter((p) => p.proId !== r.proId);
+      }
+    }
+    if (changed) await writeJob(dev);
+    return dev;
+  }
+  async function leaderJob(jobId: string): Promise<DevJob> {
+    const dev = await readJob();
+    if (!dev || dev.job.jobId !== jobId || dev.job.role !== 'lead' || dev.transferredTo) throw new BookingError('not_found');
+    return dev;
+  }
+
   return {
     getProfile: read,
     async apply(_name, trades) {
@@ -286,8 +543,28 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
     offers: async () => [],
     accept: () => Promise.reject(new BookingError('offer_taken')),
     decline: async () => undefined,
-    jobs: async () => [],
-    advance: () => Promise.reject(new BookingError('not_found')),
+    async jobs() {
+      const stored = await readJob();
+      if (!stored) return [];
+      const dev = await settle(stored);
+      // A job a member took is no longer the leader's.
+      if (dev.transferredTo) return [];
+      const visible = dev.requests.filter((r) => r.status === 'pending' || r.status === 'declined');
+      return [{ ...dev.job, requests: visible.map((r) => ({ id: r.id, kind: r.kind, status: r.status as 'pending' | 'declined', proId: r.proId, name: r.name })) }];
+    },
+    async advance(jobId, to) {
+      const dev = await readJob();
+      if (!dev || dev.job.jobId !== jobId || dev.job.role !== 'lead' || dev.transferredTo) throw new BookingError('not_found');
+      const steps: Record<string, string> = { accepted: 'en_route', en_route: 'arrived', arrived: 'started', started: 'work_done' };
+      if (steps[dev.job.status] !== to) throw new BookingError('invalid_step');
+      if (to === 'work_done') {
+        await writeJob(null);
+        return;
+      }
+      dev.job.status = to;
+      if (to === 'started') dev.job.caseStatus = 'in_progress';
+      await writeJob(dev);
+    },
     quoteOptions: () => Promise.reject(new BookingError('not_found')),
     submitQuote: () => Promise.reject(new BookingError('not_found')),
     raiseSos: () => Promise.reject(new BookingError('sos_not_live')),
@@ -302,6 +579,166 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
     async submitSelfie() {
       await saveCheck({ ...notStarted('selfie'), status: 'submitted' });
     },
+
+    async myCrew() {
+      const team = await readTeam();
+      const jobTrade = await trade();
+      const stored = await readJob();
+      const dev = stored ? await settle(stored) : null;
+      const busyIds = new Set(dev && dev.job.status !== 'accepted' ? dev.job.partners.map((p) => p.proId) : []);
+      const requestsForMe: CrewRequestForMe[] =
+        team.member?.request.status === 'pending'
+          ? [
+              {
+                id: team.member.request.id,
+                kind: 'join',
+                leaderName: DEMO_TEAM.leaderName,
+                crewName: DEMO_TEAM.name,
+                trade: jobTrade,
+                jobType: 'quick_fix',
+                requestedNow: false,
+                slotStart: tomorrowAt10(),
+                area: 'Near City Hospital - 500081',
+                estimatePaise: null,
+                items: [{ name: { en: 'Diwali lights (demo)', hi: 'दिवाली लाइट (डेमो)' }, quantity: 1 }],
+              },
+            ]
+          : [];
+      return {
+        led: team.led
+          ? {
+              id: 'dev-crew',
+              name: team.led.name,
+              members: DEMO_MEMBERS.filter((m) => !team.led?.removed.includes(m.proId)).map((m) => ({
+                proId: m.proId,
+                name: m.name,
+                photoUrl: null,
+                trades: [jobTrade],
+                level: 2,
+                verified: true,
+                busy: busyIds.has(m.proId),
+              })),
+              invites: team.led.invites,
+              jobsOut:
+                dev?.transferredTo && dev.job.role === 'lead'
+                  ? [
+                      {
+                        jobId: dev.job.jobId,
+                        status: dev.job.status,
+                        trade: dev.job.trade,
+                        memberName: DEMO_MEMBERS.find((m) => m.proId === dev.transferredTo)?.name ?? '',
+                        slotStart: dev.job.slotStart,
+                        requestedNow: dev.job.requestedNow,
+                      },
+                    ]
+                  : [],
+            }
+          : null,
+        memberOf: team.member ? { crewId: DEMO_TEAM.crewId, name: DEMO_TEAM.name, leaderName: DEMO_TEAM.leaderName } : null,
+        invitesForMe:
+          !team.led && !team.member && !team.inviteDeclined
+            ? [{ id: 'dev-invite', crewName: DEMO_TEAM.name, leaderName: DEMO_TEAM.leaderName }]
+            : [],
+        requestsForMe,
+      };
+    },
+    async createCrew(name) {
+      const profile = await read();
+      if (profile?.status !== 'active') throw new BookingError('not_active');
+      const team = await readTeam();
+      if (team.led) throw new BookingError('crew_exists');
+      if (team.member) throw new BookingError('in_a_crew');
+      if (name.trim().length < 2 || name.trim().length > 60) throw new BookingError('invalid_name');
+      await writeTeam({ ...team, led: { name: name.trim(), invites: [], removed: [] } });
+      await writeJob({ job: demoJob(profile.trades[0] ?? 'electrical', 'lead'), requests: [], transferredTo: null });
+    },
+    async inviteMember(phone) {
+      const team = await readTeam();
+      if (!team.led) throw new BookingError('not_a_leader');
+      const digits = phone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
+      if (!/^[6-9]\d{9}$/.test(digits)) throw new BookingError('invalid_phone');
+      if (!team.led.invites.some((i) => i.phoneLast4 === digits.slice(-4))) team.led.invites.push({ id: newId(), phoneLast4: digits.slice(-4) });
+      await writeTeam(team);
+    },
+    async cancelInvite(inviteId) {
+      const team = await readTeam();
+      if (!team.led) throw new BookingError('not_a_leader');
+      team.led.invites = team.led.invites.filter((i) => i.id !== inviteId);
+      await writeTeam(team);
+    },
+    async respondInvite(inviteId, accept) {
+      const team = await readTeam();
+      if (inviteId !== 'dev-invite' || team.led || team.member) throw new BookingError('not_found');
+      if (!accept) {
+        await writeTeam({ ...team, inviteDeclined: true });
+        return;
+      }
+      await writeTeam({ ...team, member: { request: { id: newId(), status: 'pending' } } });
+    },
+    async leaveCrew() {
+      const team = await readTeam();
+      if (!team.member) throw new BookingError('not_found');
+      await writeTeam({ ...team, member: null, inviteDeclined: true });
+      const dev = await readJob();
+      if (dev?.job.role === 'partner') await writeJob(null);
+    },
+    async removeMember(proId) {
+      const team = await readTeam();
+      if (!team.led || !DEMO_MEMBERS.some((m) => m.proId === proId)) throw new BookingError('not_found');
+      team.led.removed.push(proId);
+      await writeTeam(team);
+      const dev = await readJob();
+      if (dev && dev.job.status === 'accepted') {
+        dev.job.partners = dev.job.partners.filter((p) => p.proId !== proId);
+        dev.requests = dev.requests.filter((r) => r.proId !== proId);
+        if (dev.transferredTo === proId) dev.transferredTo = null;
+        await writeJob(dev);
+      }
+    },
+    async askMember(jobId, proId, kind) {
+      const dev = await leaderJob(jobId);
+      const team = await readTeam();
+      const member = DEMO_MEMBERS.find((m) => m.proId === proId && !team.led?.removed.includes(m.proId));
+      if (!member) throw new BookingError('not_in_crew');
+      if (kind === 'transfer' && dev.job.status !== 'accepted') throw new BookingError('invalid_step');
+      if (dev.job.partners.some((p) => p.proId === proId)) throw new BookingError('already_on_job');
+      if (kind === 'join' && dev.job.partners.length + dev.requests.filter((r) => r.kind === 'join' && r.status === 'pending').length >= 3) {
+        throw new BookingError('too_many_partners');
+      }
+      dev.requests = dev.requests.filter((r) => r.proId !== proId && !(kind === 'transfer' && r.kind === 'transfer' && r.status === 'pending'));
+      dev.requests.push({ id: newId(), proId, name: member.name, kind, status: 'pending', at: Date.now() });
+      await writeJob(dev);
+    },
+    async cancelRequest(requestId) {
+      const dev = await readJob();
+      if (!dev) throw new BookingError('not_found');
+      dev.requests = dev.requests.filter((r) => r.id !== requestId);
+      await writeJob(dev);
+    },
+    async answerRequest(requestId, accept) {
+      const team = await readTeam();
+      if (!team.member || team.member.request.id !== requestId || team.member.request.status !== 'pending') {
+        throw new BookingError('not_found');
+      }
+      team.member.request.status = accept ? 'accepted' : 'declined';
+      await writeTeam(team);
+      if (accept) {
+        const job = demoJob(await trade(), 'partner');
+        job.items = [{ name: { en: 'Diwali lights (demo)', hi: 'दिवाली लाइट (डेमो)' }, quantity: 1 }];
+        await writeJob({ job, requests: [], transferredTo: null });
+      }
+    },
+    async partnerOff(jobId, proId) {
+      const dev = await readJob();
+      if (!dev || dev.job.jobId !== jobId) throw new BookingError('not_found');
+      if (dev.job.role === 'partner') {
+        await writeJob(null);
+        return;
+      }
+      dev.job.partners = dev.job.partners.filter((p) => p.proId !== proId);
+      await writeJob(dev);
+    },
+    returnJob: () => Promise.reject(new BookingError('not_found')),
   };
 }
 
@@ -324,5 +761,17 @@ export function createUnconfiguredProClient(): ProClient {
     verification: fail,
     submitIdentity: fail,
     submitSelfie: fail,
+    myCrew: fail,
+    createCrew: fail,
+    inviteMember: fail,
+    cancelInvite: fail,
+    respondInvite: fail,
+    leaveCrew: fail,
+    removeMember: fail,
+    askMember: fail,
+    cancelRequest: fail,
+    answerRequest: fail,
+    partnerOff: fail,
+    returnJob: fail,
   };
 }
