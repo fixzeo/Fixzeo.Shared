@@ -17,6 +17,7 @@
     "expo-constants": "*",
     "expo-router": "*",
     "expo-location": "*",
+    "expo-image-picker": "*",
     "expo-status-bar": "*",
     "lucide-react-native": "*",
     "react": "*",

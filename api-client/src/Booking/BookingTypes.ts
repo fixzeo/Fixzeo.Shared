@@ -120,6 +120,11 @@ export type BookingErrorCode =
   | 'extension_expired'
   | 'too_early'
   | 'no_expert_nearby'
+  | 'consent_required'
+  | 'invalid_document'
+  | 'invalid_last4'
+  | 'check_already_passed'
+  | 'photo_not_found'
   | 'network'
   | 'not_configured'
   | 'unknown';
@@ -152,6 +157,11 @@ const SERVER_CODES: readonly BookingErrorCode[] = [
   'extension_expired',
   'too_early',
   'no_expert_nearby',
+  'consent_required',
+  'invalid_document',
+  'invalid_last4',
+  'check_already_passed',
+  'photo_not_found',
 ];
 
 export class BookingError extends Error {
@@ -229,7 +239,8 @@ export interface LiveStatus {
   prosAlerted: number;
   /** 4-digit code the customer gives the pro at the door; shown until work starts. */
   startCode: string | null;
-  pro: { name: string; level: number; jobsDone: number } | null;
+  /** photoUrl: the pro's approved photo (short-lived link), or null. verified: every check passed. */
+  pro: { name: string; level: number; jobsDone: number; photoUrl: string | null; verified: boolean } | null;
   times: Partial<Record<'accepted' | 'en_route' | 'arrived' | 'started' | 'work_done', string>>;
   /** 1 for the first visit; 2+ when the job runs over more days. Times above are for this visit. */
   visitNo: number;
@@ -285,6 +296,27 @@ export interface ProProfile {
   level: number;
   trades: Trade[];
   isOnline: boolean;
+}
+
+export type VerificationCheckType = 'identity' | 'selfie' | 'background' | 'skill';
+export type VerificationStatus = 'not_started' | 'submitted' | 'passed' | 'failed';
+export type IdDocument = 'aadhaar' | 'pan' | 'driving_licence' | 'voter_id' | 'passport';
+
+/** One of the four checks a pro must pass before staff can make them active. */
+export interface VerificationCheck {
+  check: VerificationCheckType;
+  status: VerificationStatus;
+  /** Staff's reason when the check failed. */
+  note: string | null;
+  /** Identity only: what the pro sent (never the full number). */
+  idDocument: IdDocument | null;
+  idLast4: string | null;
+}
+
+/** A photo just taken on the device, ready to upload. */
+export interface PhotoFile {
+  uri: string;
+  mimeType: string | null;
 }
 
 export interface OfferItem {
@@ -374,6 +406,12 @@ export interface ProClient {
   pingLocation(where: DeviceLocation): Promise<void>;
   /** Ask the customer for another visit (the job runs over more than one day). Returns the request id. */
   requestExtension(jobId: string, input: ExtensionInput): Promise<string>;
+  /** The four checks, in order, with "not_started" for any the pro has not sent yet. */
+  verification(): Promise<VerificationCheck[]>;
+  /** Send ID details: document type and its last 4 characters only, with the pro's consent. */
+  submitIdentity(document: IdDocument, last4: string, consent: boolean): Promise<void>;
+  /** Upload a selfie and send it for review. */
+  submitSelfie(photo: PhotoFile): Promise<void>;
 }
 
 /** Random UUID v4. Uses the platform's crypto when present. */

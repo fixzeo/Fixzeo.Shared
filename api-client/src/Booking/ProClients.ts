@@ -3,7 +3,17 @@ import type { CaseStatus, JobType, Trade } from '@fixzeo/shared';
 
 import type { KeyValueStorage, Session } from '../Auth/AuthTypes';
 import { runSupabaseQuery as run } from './SupabaseBookingClient';
-import { BookingError, type JobOffer, type OfferItem, type ProClient, type ProJob, type ProProfile, type QuoteOption } from './BookingTypes';
+import {
+  BookingError,
+  type JobOffer,
+  type OfferItem,
+  type ProClient,
+  type ProJob,
+  type ProProfile,
+  type QuoteOption,
+  type VerificationCheck,
+  type VerificationCheckType,
+} from './BookingTypes';
 
 interface RawItem {
   name_en: string;
@@ -12,6 +22,13 @@ interface RawItem {
 }
 const toItems = (items: RawItem[]): OfferItem[] =>
   items.map((i) => ({ name: { en: i.name_en, hi: i.name_hi }, quantity: i.quantity }));
+
+/** The checks a pro must pass, in the order the app shows them. */
+export const VERIFICATION_CHECKS: VerificationCheckType[] = ['identity', 'selfie', 'background', 'skill'];
+
+const notStarted = (check: VerificationCheckType): VerificationCheck => ({ check, status: 'not_started', note: null, idDocument: null, idLast4: null });
+
+const PHOTO_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
 export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
   async function userId() {
@@ -179,6 +196,33 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
         }),
       ) as Promise<string>;
     },
+    async verification() {
+      const id = await userId();
+      const rows = (await run(
+        supabase.from('pro_verifications').select('check_type, status, note, id_document, id_last4').eq('pro_id', id),
+      )) as { check_type: VerificationCheckType; status: VerificationCheck['status']; note: string | null; id_document: VerificationCheck['idDocument']; id_last4: string | null }[];
+      return VERIFICATION_CHECKS.map((check) => {
+        const r = rows?.find((x) => x.check_type === check);
+        return r ? { check, status: r.status, note: r.note, idDocument: r.id_document, idLast4: r.id_last4 } : notStarted(check);
+      });
+    },
+    async submitIdentity(document, last4, consent) {
+      await run(supabase.rpc('submit_identity', { p_document: document, p_last4: last4, p_consent: consent }));
+    },
+    async submitSelfie(photo) {
+      const id = await userId();
+      const type = photo.mimeType && PHOTO_TYPES[photo.mimeType] ? photo.mimeType : 'image/jpeg';
+      const path = `${id}/selfie-${Date.now()}.${PHOTO_TYPES[type]}`;
+      let body: ArrayBuffer;
+      try {
+        body = await (await fetch(photo.uri)).arrayBuffer();
+      } catch {
+        throw new BookingError('unknown', 'Could not read the photo');
+      }
+      const { error } = await supabase.storage.from('pro-photos').upload(path, body, { contentType: type, upsert: false });
+      if (error) throw new BookingError('unknown', error.message);
+      await run(supabase.rpc('submit_selfie', { p_path: path }));
+    },
     async pingLocation(where) {
       await run(
         supabase.rpc('pro_ping_location', {
@@ -194,6 +238,10 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
 /**
  * Development-only pro side without a backend: the pro is active and can go online, but no
  * customer exists to send alerts. Use local Supabase to try live matching end to end.
+ *
+ * Verification works like the real flow: after applying, the pro sends ID details and a selfie.
+ * No staff exist in demo mode, so once both are sent the demo passes all four checks and makes
+ * the pro active (reload to go online).
  */
 export function createDevProClient({ storage }: { storage: KeyValueStorage }): ProClient {
   async function key() {
@@ -206,11 +254,29 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
     const raw = await storage.getItem(await key());
     return raw ? (JSON.parse(raw) as ProProfile) : null;
   }
+  async function readChecks(): Promise<VerificationCheck[]> {
+    const raw = await storage.getItem(`${await key()}.checks`);
+    if (raw) return JSON.parse(raw) as VerificationCheck[];
+    // Pros saved before verification existed were already active: treat them as verified.
+    const profile = await read();
+    const status = profile?.status === 'active' ? ('passed' as const) : ('not_started' as const);
+    return VERIFICATION_CHECKS.map((check) => ({ ...notStarted(check), status }));
+  }
+  async function saveCheck(next: VerificationCheck) {
+    let checks = (await readChecks()).map((c) => (c.check === next.check ? next : c));
+    const sent = (type: VerificationCheckType) => checks.find((c) => c.check === type)?.status === 'submitted';
+    if (sent('identity') && sent('selfie')) {
+      checks = checks.map((c) => ({ ...c, status: 'passed' as const }));
+      const profile = await read();
+      if (profile) await storage.setItem(await key(), JSON.stringify({ ...profile, status: 'active' }));
+    }
+    await storage.setItem(`${await key()}.checks`, JSON.stringify(checks));
+  }
   return {
     getProfile: read,
     async apply(_name, trades) {
-      // The dev mock approves at once so the online screens can be seen.
-      await storage.setItem(await key(), JSON.stringify({ status: 'active', level: 1, trades, isOnline: false }));
+      await storage.setItem(await key(), JSON.stringify({ status: 'applied', level: 1, trades, isOnline: false }));
+      await storage.removeItem(`${await key()}.checks`);
     },
     async setOnline(online) {
       const profile = await read();
@@ -227,6 +293,15 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
     raiseSos: () => Promise.reject(new BookingError('sos_not_live')),
     pingLocation: async () => undefined,
     requestExtension: () => Promise.reject(new BookingError('not_found')),
+    verification: readChecks,
+    async submitIdentity(document, last4, consent) {
+      if (!consent) throw new BookingError('consent_required');
+      if (!/^[0-9A-Z]{4}$/.test(last4)) throw new BookingError('invalid_last4');
+      await saveCheck({ check: 'identity', status: 'submitted', note: null, idDocument: document, idLast4: last4 });
+    },
+    async submitSelfie() {
+      await saveCheck({ ...notStarted('selfie'), status: 'submitted' });
+    },
   };
 }
 
@@ -246,5 +321,8 @@ export function createUnconfiguredProClient(): ProClient {
     raiseSos: fail,
     pingLocation: fail,
     requestExtension: fail,
+    verification: fail,
+    submitIdentity: fail,
+    submitSelfie: fail,
   };
 }

@@ -99,6 +99,17 @@ function toBooking(row: CaseRow): Booking {
 }
 
 export function createSupabaseBookingClient(supabase: SupabaseClient): BookingClient {
+  // Short-lived links to pro photos, reused while valid so polling does not reload the image.
+  const photoLinks = new Map<string, { url: string; until: number }>();
+  async function photoUrl(path: string): Promise<string | null> {
+    const cached = photoLinks.get(path);
+    if (cached && cached.until > Date.now()) return cached.url;
+    const { data, error } = await supabase.storage.from('pro-photos').createSignedUrl(path, 3600);
+    if (error || !data) return null;
+    photoLinks.set(path, { url: data.signedUrl, until: Date.now() + 50 * 60 * 1000 });
+    return data.signedUrl;
+  }
+
   return {
     async getHomes() {
       const [homes, zones] = await Promise.all([
@@ -209,7 +220,7 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
         arrived_at: string | null;
         started_at: string | null;
         work_done_at: string | null;
-        pro: { name: string; level: number; jobs_done: number } | null;
+        pro: { name: string; level: number; jobs_done: number; photo_path: string | null; verified: boolean } | null;
         visit_no: number;
         next_visit_start: string | null;
         next_visit_end: string | null;
@@ -230,7 +241,15 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
         searchStartedAt: raw.search_started_at,
         prosAlerted: raw.pros_alerted,
         startCode: raw.start_code,
-        pro: raw.pro ? { name: raw.pro.name, level: raw.pro.level, jobsDone: raw.pro.jobs_done } : null,
+        pro: raw.pro
+          ? {
+              name: raw.pro.name,
+              level: raw.pro.level,
+              jobsDone: raw.pro.jobs_done,
+              photoUrl: raw.pro.photo_path ? await photoUrl(raw.pro.photo_path) : null,
+              verified: !!raw.pro.verified,
+            }
+          : null,
         times,
         visitNo: raw.visit_no ?? 1,
         nextVisit: raw.next_visit_start ? { start: raw.next_visit_start, end: raw.next_visit_end } : null,

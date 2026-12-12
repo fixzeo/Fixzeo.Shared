@@ -180,7 +180,7 @@ export function createDevBookingClient({
         searchStartedAt: at(0),
         prosAlerted: elapsed < 8 ? 3 : 3,
         startCode: status === 'requested' ? null : '4821',
-        pro: status === 'requested' ? null : { name: 'Ramesh Kumar (demo)', level: 3, jobsDone: 128 },
+        pro: status === 'requested' ? null : { name: 'Ramesh Kumar (demo)', level: 3, jobsDone: 128, photoUrl: null, verified: true },
         times: status === 'requested' ? {} : status === 'accepted' ? { accepted: at(8) } : { accepted: at(8), en_route: at(20) },
         ...SINGLE_VISIT,
       };
