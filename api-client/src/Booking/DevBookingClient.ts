@@ -1,4 +1,4 @@
-import { isBookableSlot, MIN_BOOKING_PAISE, type CaseStatus, type Trade } from '@fixzeo/shared';
+import { isBookableSlot, MIN_BOOKING_PAISE, type CaseStatus } from '@fixzeo/shared';
 
 import type { KeyValueStorage, NewHome, Session } from '../Auth/AuthTypes';
 import { BookingError, type Booking, type BookingClient, type HomeSummary } from './BookingTypes';

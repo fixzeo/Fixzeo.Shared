@@ -196,7 +196,7 @@ const SERVICES: Row[] = [
 /** The full catalogue at one city tier, in display order (trade, category, service). */
 export function getDevCatalog(cityTier: CityTier): CatalogService[] {
   const categories = new Map(CATEGORIES.map(([code, trade, en, hi, sortOrder]) => [code, { code, trade, name: { en, hi }, sortOrder }]));
-  return SERVICES.map(([code, categoryCode, jobType, en, hi, t1, t2, t3, unitEn, unitHi, descEn, descHi], i) => {
+  return SERVICES.map(([code, categoryCode, jobType, en, hi, t1, t2, t3, unitEn, unitHi, descEn, descHi]) => {
     const category = categories.get(categoryCode)!;
     return {
       id: `dev-${code}`,

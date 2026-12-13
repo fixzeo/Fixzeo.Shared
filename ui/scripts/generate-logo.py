@@ -212,10 +212,7 @@ def write_ts():
 export const LOGO_MARK_PATH =
   '{path_d()}';
 
-export const LOGO_VIEWBOX = '0 0 361 360';
-
-/** Gradient stops for the mark: deep navy to azure on light screens, periwinkle to cyan on dark ones. */
-export const LOGO_STOPS_LIGHT = [{stops(ON_LIGHT)}] as const;
+/** Gradient stops for the mark: periwinkle to cyan. */
 export const LOGO_STOPS_DARK = [{stops(ON_DARK)}] as const;
 
 /** The app-icon tile behind the mark: navy at the top left to near-black navy at the bottom right. */

@@ -179,35 +179,9 @@ export const tints = {
   green: { bg: '#E8F7EE', fg: '#1E7F4F' },
   purple: { bg: '#F1EDFD', fg: '#5B3FB0' },
 } as const;
-export type TintName = keyof typeof tints;
-
-/** Fixed palette for the service illustrations (the same in light and dark themes). */
-export const artPalette = {
-  coral: '#2F5B9E',
-  coralDark: '#1D3B6F',
-  coralLight: '#C9D8F0',
-  steel: '#C5D2E6',
-  steelDark: '#1D3B6F',
-  steelLight: '#EEF3FA',
-  ink: '#13294B',
-  screen: '#1D3B6F',
-  water: '#5B8FD6',
-  waterLight: '#D6E4F7',
-  amber: '#F2B24C',
-  amberDark: '#C98A1E',
-  amberLight: '#FCE9C6',
-  wood: '#D9A066',
-  woodDark: '#B9824A',
-  green: '#4FB477',
-  greenLight: '#D4EEDD',
-  white: '#FFFFFF',
-  shadow: 'rgba(14, 26, 46, 0.10)',
-} as const;
 
 /** Minimum touch target in dp. Pro app uses the larger one. */
 export const touchTarget = { default: 48, large: 56 } as const;
 
 export type ThemeName = 'dark' | 'light';
-export type Spacing = keyof typeof spacing;
-export type Radius = keyof typeof radius;
 export type TextStyleName = keyof typeof typography;
