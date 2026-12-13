@@ -27,7 +27,7 @@ npm test
 
 Raise `version` in the changed packages (and in packages that depend on them), commit and push, then
 push a tag such as `v0.2.0` (`git tag v0.2.0; git push origin v0.2.0`). The publish workflow typechecks,
-tests and publishes every package to GitHub Packages. The apps pick up a release by raising the `@fixzeo/*` version in `ui/package.json`.
+tests and publishes each package whose version is not on GitHub Packages yet; the others are skipped. The apps pick up a release by raising the `@fixzeo/*` version in `ui/package.json`.
 
 ## The other Fixzeo repos
 

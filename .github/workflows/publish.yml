@@ -1,5 +1,6 @@
-# Publishes every @fixzeo/* package to GitHub Packages when a version tag (v1.2.3) is pushed.
-# Raise the versions in the package.json files first; a version that is already published fails.
+# Publishes the @fixzeo/* packages to GitHub Packages when a version tag (v1.2.3) is pushed.
+# Raise the version of each package you changed first. A package whose version is already
+# published is skipped, so a release can change only some of the packages.
 name: Publish packages
 
 on:
@@ -24,6 +25,16 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - run: npm publish --workspaces
+      - name: Publish each package whose version is not published yet
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for dir in $(node -p "require('./package.json').workspaces.join(' ')"); do
+            version=$(node -p "require('./$dir/package.json').version")
+            spec=$(node -p "require('./$dir/package.json').name")@$version
+            if [ "$(npm view "$spec" version 2> /dev/null)" = "$version" ]; then
+              echo "$spec is already published: skipped"
+            else
+              npm publish --workspace "$dir"
+            fi
+          done
