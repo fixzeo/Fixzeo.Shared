@@ -1,16 +1,28 @@
 {
   "name": "@fixzeo/api-client",
   "version": "0.1.0",
-  "private": true,
   "main": "src/index.ts",
   "types": "src/index.ts",
+  "files": [
+    "src",
+    "!src/**/*.test.ts",
+    "!src/**/.gitkeep"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fixzeo/Fixzeo.Shared.git",
+    "directory": "api-client"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
-    "@fixzeo/shared": "*"
+    "@fixzeo/shared": "^0.1.0"
   },
   "peerDependencies": {
     "expo-secure-store": "*",
