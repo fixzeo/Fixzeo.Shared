@@ -2,11 +2,11 @@ import type { Booking } from '@fixzeo/api-client';
 import { useLanguage, useTranslation } from '@fixzeo/i18n';
 import { formatRupees, type CaseStatus, type Trade } from '@fixzeo/shared';
 import { AppText, ServiceArt, useTheme, type Theme } from '@fixzeo/ui';
-import { CalendarDays, ChevronRight, Minus, Plus } from 'lucide-react-native';
+import { CalendarDays, ChevronRight, Minus, Plus, Zap } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { formatSlotTime, getLocalizedText } from './BookingFormatters';
+import { formatBookedAt, formatSlotTime, getLocalizedText } from './BookingFormatters';
 
 const TRADE_TINTS: Record<Trade, keyof Theme['tints']> = {
   plumbing: 'teal',
@@ -183,9 +183,13 @@ export function BookingCard({ booking, onPress }: { booking: Booking; onPress: (
   const { language } = useLanguage();
   const { colors, spacing } = useTheme();
   const first = booking.items[0];
-  const what = first
-    ? getLocalizedText(first.name, language) + (booking.items.length > 1 ? ` +${booking.items.length - 1}` : '')
-    : t('bookings.diagnosisVisit');
+  // Inspection visits all share one service name: the customer's own words tell them apart.
+  const what =
+    booking.jobType === 'diagnose_and_fix' && booking.description
+      ? booking.description
+      : first
+        ? getLocalizedText(first.name, language) + (booking.items.length > 1 ? ` +${booking.items.length - 1}` : '')
+        : t('bookings.diagnosisVisit');
   return (
     <Card onPress={onPress} accessibilityLabel={`${t(`trades.${booking.trade}`)}: ${what}`}>
       <View style={[styles.row, { gap: spacing.md }]}>
@@ -199,6 +203,13 @@ export function BookingCard({ booking, onPress }: { booking: Booking; onPress: (
               <CalendarDays color={colors.textFaint} size={14} />
               <AppText variant="caption" tone="muted">
                 {formatSlotTime(booking.slotStart, t)}
+              </AppText>
+            </View>
+          ) : booking.requestedNow ? (
+            <View style={[styles.row, { gap: spacing.xs }]}>
+              <Zap color={colors.textFaint} size={14} />
+              <AppText variant="caption" tone="muted">
+                {t('timing.nowBooked')} · {formatBookedAt(booking.createdAt, t)}
               </AppText>
             </View>
           ) : null}

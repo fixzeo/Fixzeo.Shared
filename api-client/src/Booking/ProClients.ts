@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { CaseStatus, JobType, Trade } from '@fixzeo/shared';
+import { isBookableSlot, type CaseStatus, type JobType, type Trade } from '@fixzeo/shared';
 
 import type { KeyValueStorage, Session } from '../Auth/AuthTypes';
+import { getDevCatalog } from './DevCatalog';
 import { runSupabaseQuery as run } from './SupabaseBookingClient';
 import {
   BookingError,
@@ -17,6 +18,7 @@ import {
   type PhotoFile,
   type ProProfile,
   type QuoteOption,
+  type ExtensionReason,
   type VerificationCheck,
   type VerificationCheckType,
 } from './BookingTypes';
@@ -392,12 +394,20 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
 }
 
 /**
- * Development-only pro side without a backend: the pro is active and can go online, but no
- * customer exists to send alerts. Use local Supabase to try live matching end to end.
+ * Development-only pro side without a backend. No customers or staff exist, so the demo plays them.
  *
  * Verification works like the real flow: after applying, the pro sends ID details and a selfie.
- * No staff exist in demo mode, so once both are sent the demo passes all four checks and makes
- * the pro active (reload to go online).
+ * Once both are sent, ID and selfie pass and the background and skill checks wait for staff;
+ * 10 s later the demo passes them and makes the pro active (reload to go online).
+ *
+ * Alerts: going online brings three alerts (45 s each): an instant fix, an inspection visit for
+ * tomorrow, and one that another expert takes first ("taken" when accepted).
+ *  - The customer's start code is always 4821; any other code is refused, as on the server.
+ *  - Inspection visit: once work starts the pro builds a quote; the demo customer approves it
+ *    6 s after it is sent, and only then can the work be marked done.
+ *  - SOS works on a job that is on the way, arrived or started.
+ *  - Asking for another day: the demo customer answers 4 s later, approving unless the
+ *    reason is "Other". Approving books the next visit for that day.
  *
  * Teams (no other demo users exist, so teammates are played by the demo):
  *  - Leader: starting a team adds two demo members and one booked demo job.
@@ -427,7 +437,22 @@ interface DevJob {
   requests: DevRequest[];
   /** Teammate who took the job (it left this pro). */
   transferredTo: string | null;
+  /** When the quote was sent: the demo customer approves it a few seconds later. */
+  quotedAt?: number;
+  /** The waiting request for another day, and when it was sent. */
+  ext?: { at: number; reason: ExtensionReason; done: string; left: string };
 }
+/** An alert, with what accepting it gives: a job, or "taken" by another expert. */
+interface DevOffer {
+  offer: JobOffer;
+  kind: 'now' | 'inspection' | 'taken';
+}
+const DEMO_START_CODE = '4821';
+const OFFER_WINDOW_MS = 45_000;
+const QUOTE_APPROVED_AFTER_MS = 6000;
+const APPROVE_AFTER_MS = 10_000;
+const QUOTE_MAX_FACTOR = 2;
+const MAX_VISIT_DAYS_AHEAD = 7;
 interface DevTeam {
   /** The team this pro leads. */
   led: { name: string; invites: { id: string; phoneLast4: string }[]; removed: string[] } | null;
@@ -447,7 +472,19 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
     const raw = await storage.getItem(await key());
     return raw ? (JSON.parse(raw) as ProProfile) : null;
   }
+  /** Staff's demo approval: due 10 s after ID and selfie were both sent. */
+  async function approveIfDue() {
+    const due = await storage.getItem(`${await key()}.approveAt`);
+    if (!due || Date.now() < Number(due)) return;
+    await storage.removeItem(`${await key()}.approveAt`);
+    const raw = await storage.getItem(`${await key()}.checks`);
+    const checks = raw ? (JSON.parse(raw) as VerificationCheck[]) : [];
+    await storage.setItem(`${await key()}.checks`, JSON.stringify(checks.map((c) => ({ ...c, status: 'passed' as const }))));
+    const profile = await read();
+    if (profile) await storage.setItem(await key(), JSON.stringify({ ...profile, status: 'active' }));
+  }
   async function readChecks(): Promise<VerificationCheck[]> {
+    await approveIfDue();
     const raw = await storage.getItem(`${await key()}.checks`);
     if (raw) return JSON.parse(raw) as VerificationCheck[];
     // Pros saved before verification existed were already active: treat them as verified.
@@ -459,9 +496,11 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
     let checks = (await readChecks()).map((c) => (c.check === next.check ? next : c));
     const sent = (type: VerificationCheckType) => checks.find((c) => c.check === type)?.status === 'submitted';
     if (sent('identity') && sent('selfie')) {
-      checks = checks.map((c) => ({ ...c, status: 'passed' as const }));
+      // ID and selfie pass at once; background and skill wait for (demo) staff.
+      checks = checks.map((c) => ({ ...c, status: c.check === 'identity' || c.check === 'selfie' ? ('passed' as const) : ('submitted' as const) }));
       const profile = await read();
-      if (profile) await storage.setItem(await key(), JSON.stringify({ ...profile, status: 'active' }));
+      if (profile) await storage.setItem(await key(), JSON.stringify({ ...profile, status: 'verifying' }));
+      await storage.setItem(`${await key()}.approveAt`, String(Date.now() + APPROVE_AFTER_MS));
     }
     await storage.setItem(`${await key()}.checks`, JSON.stringify(checks));
   }
@@ -531,6 +570,31 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
   /** Demo teammates answer a few seconds after being asked. */
   function settle(dev: DevJob): boolean {
     let changed = false;
+    if (dev.quotedAt && dev.job.caseStatus === 'quoted' && Date.now() - dev.quotedAt >= QUOTE_APPROVED_AFTER_MS) {
+      // As respond_quote(): the approved quote becomes the job's price.
+      dev.job.caseStatus = 'approved';
+      dev.job.estimatePaise = dev.job.quote?.totalPaise ?? dev.job.estimatePaise;
+      changed = true;
+    }
+    if (dev.ext && dev.job.extension?.status === 'pending' && Date.now() - dev.ext.at >= ANSWER_AFTER_MS) {
+      changed = true;
+      if (dev.ext.reason === 'other') {
+        dev.job.extension = { ...dev.job.extension, status: 'declined' };
+      } else {
+        // The next visit is booked: the job waits for that day.
+        dev.job = {
+          ...dev.job,
+          status: 'accepted',
+          visitNo: dev.job.visitNo + 1,
+          // A booked later visit is no longer "now" (as pro_jobs() reports it).
+          requestedNow: false,
+          slotStart: dev.job.extension.slotStart,
+          handover: { done: dev.ext.done, left: dev.ext.left },
+          extension: null,
+        };
+      }
+      delete dev.ext;
+    }
     for (const r of dev.requests) {
       if (r.status !== 'pending' || Date.now() - r.at < ANSWER_AFTER_MS) continue;
       const person = DEMO_PEOPLE.find((m) => m.proId === r.proId);
@@ -561,8 +625,91 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
     return dev;
   }
 
+  async function readOffers(): Promise<DevOffer[]> {
+    const raw = await storage.getItem(`${await key()}.offers`);
+    const all = raw ? (JSON.parse(raw) as DevOffer[]) : [];
+    return all.filter((o) => Date.parse(o.offer.expiresAt) > Date.now());
+  }
+  async function writeOffers(list: DevOffer[]) {
+    await storage.setItem(`${await key()}.offers`, JSON.stringify(list));
+  }
+  function demoOffers(jobTrade: Trade): DevOffer[] {
+    const expiresAt = new Date(Date.now() + OFFER_WINDOW_MS).toISOString();
+    const fix = getDevCatalog(2).find((sv) => sv.trade === jobTrade && sv.jobType === 'quick_fix');
+    const visit = getDevCatalog(2).find((sv) => sv.trade === jobTrade && sv.jobType === 'diagnose_and_fix');
+    const offer = (jobId: string, o: Partial<JobOffer>): JobOffer => ({
+      jobId,
+      expiresAt,
+      trade: jobTrade,
+      requestedNow: true,
+      slotStart: null,
+      estimatePaise: null,
+      area: 'Madhapur',
+      items: [],
+      ...o,
+    });
+    return [
+      {
+        kind: 'now',
+        offer: offer(newId(), { estimatePaise: fix ? fix.pricePaise * 2 : null, items: fix ? [{ name: fix.name, quantity: 2 }] : [] }),
+      },
+      {
+        kind: 'inspection',
+        offer: offer(newId(), {
+          requestedNow: false,
+          slotStart: tomorrowAt(11),
+          estimatePaise: visit?.pricePaise ?? null,
+          area: 'Kondapur',
+          items: visit ? [{ name: visit.name, quantity: 1 }] : [],
+        }),
+      },
+      { kind: 'taken', offer: offer(newId(), { estimatePaise: fix?.pricePaise ?? null, area: 'Gachibowli', items: fix ? [{ name: fix.name, quantity: 1 }] : [] }) },
+    ];
+  }
+  /** A job from an accepted demo alert: the address shows now that the pro accepted. */
+  function jobFromOffer(dev: DevOffer): ProJob {
+    const inspection = dev.kind === 'inspection';
+    return {
+      ...demoJob(dev.offer.jobId, dev.offer.trade, 'lead'),
+      jobType: inspection ? 'diagnose_and_fix' : 'quick_fix',
+      caseStatus: inspection ? 'inspection_booked' : 'scheduled',
+      requestedNow: dev.offer.requestedNow,
+      slotStart: dev.offer.slotStart,
+      estimatePaise: dev.offer.estimatePaise,
+      description: inspection ? 'Water stain on the bedroom ceiling, worse after rain (demo).' : null,
+      customerName: inspection ? 'Meena' : 'Priya',
+      address: inspection ? 'C-11, Sri Sai Residency, Kondapur - 500084' : 'Flat 402, Cyber Heights, Madhapur - 500081',
+      items: dev.offer.items,
+    };
+  }
+  /** Services allowed on an inspection job's quote (quote_options() on the server). */
+  function quoteOptionsFor(dev: DevJob): QuoteOption[] {
+    if (dev.job.jobType !== 'diagnose_and_fix') throw new BookingError('not_found');
+    return getDevCatalog(2)
+      .filter((sv) => sv.trade === dev.job.trade && (sv.jobType === 'quick_fix' || sv.jobType === 'after_inspection'))
+      .sort((a, b) => Number(a.jobType !== 'after_inspection') - Number(b.jobType !== 'after_inspection'))
+      .map((sv) => ({
+        serviceId: sv.id,
+        code: sv.code,
+        jobType: sv.jobType,
+        name: sv.name,
+        category: sv.category?.name ?? null,
+        minPaise: sv.pricePaise,
+        maxPaise: sv.jobType === 'after_inspection' ? sv.pricePaise * QUOTE_MAX_FACTOR : sv.pricePaise,
+      }));
+  }
+  /** A demo job of this pro that is on the move (SOS and requests for another day need one). */
+  function liveJob(jobs: DevJob[], jobId: string, statuses: ProJob['status'][]): DevJob {
+    const dev = jobs.find((d) => d.job.jobId === jobId && !d.transferredTo);
+    if (!dev || !statuses.includes(dev.job.status)) throw new BookingError('not_found');
+    return dev;
+  }
+
   return {
-    getProfile: read,
+    async getProfile() {
+      await approveIfDue();
+      return read();
+    },
     async apply(_name, trades) {
       await storage.setItem(await key(), JSON.stringify({ status: 'applied', level: 1, trades, isOnline: false }));
       await storage.removeItem(`${await key()}.checks`);
@@ -571,10 +718,23 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
       const profile = await read();
       if (!profile) throw new BookingError('not_found');
       await storage.setItem(await key(), JSON.stringify({ ...profile, isOnline: online }));
+      await writeOffers(online && profile.status === 'active' ? demoOffers(profile.trades[0] ?? 'electrical') : []);
     },
-    offers: async () => [],
-    accept: () => Promise.reject(new BookingError('offer_taken')),
-    decline: async () => undefined,
+    async offers() {
+      return (await readOffers()).map((o) => o.offer);
+    },
+    async accept(jobId) {
+      const offers = await readOffers();
+      const found = offers.find((o) => o.offer.jobId === jobId);
+      await writeOffers(offers.filter((o) => o !== found));
+      if (!found || found.kind === 'taken') throw new BookingError('offer_taken');
+      const jobs = await readJobs();
+      jobs.unshift({ job: jobFromOffer(found), requests: [], transferredTo: null });
+      await writeJobs(jobs);
+    },
+    async decline(jobId) {
+      await writeOffers((await readOffers()).filter((o) => o.offer.jobId !== jobId));
+    },
     async jobs() {
       const jobs = await settledJobs();
       // A job a teammate took is no longer this pro's.
@@ -587,24 +747,74 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
             .map((r) => ({ id: r.id, kind: r.kind, status: r.status as 'pending' | 'declined', proId: r.proId, name: r.name })),
         }));
     },
-    async advance(jobId, to) {
-      const jobs = await readJobs();
+    async advance(jobId, to, code) {
+      const jobs = await settledJobs();
       const dev = ownJob(jobs, jobId);
       const steps: Record<string, string> = { accepted: 'en_route', en_route: 'arrived', arrived: 'started', started: 'work_done' };
       if (steps[dev.job.status] !== to) throw new BookingError('invalid_step');
+      if (to === 'started' && code !== DEMO_START_CODE) throw new BookingError('wrong_code');
+      const inspection = dev.job.jobType === 'diagnose_and_fix';
+      if (to === 'work_done' && inspection && dev.job.caseStatus !== 'approved') throw new BookingError('quote_not_approved');
       if (to === 'work_done') {
         await writeJobs(jobs.filter((d) => d !== dev));
         return;
       }
       dev.job.status = to;
-      if (to === 'started') dev.job.caseStatus = 'in_progress';
+      // Same as advance_job(): a later visit keeps the case where it is.
+      if (to === 'started' && dev.job.visitNo === 1) dev.job.caseStatus = inspection ? 'inspected' : 'in_progress';
       await writeJobs(jobs);
     },
-    quoteOptions: () => Promise.reject(new BookingError('not_found')),
-    submitQuote: () => Promise.reject(new BookingError('not_found')),
-    raiseSos: () => Promise.reject(new BookingError('sos_not_live')),
+    async quoteOptions(jobId) {
+      return quoteOptionsFor(ownJob(await readJobs(), jobId));
+    },
+    // Same rules as submit_quote(): while the inspection visit is started, every price in range.
+    async submitQuote(jobId, items, note) {
+      const jobs = await settledJobs();
+      const dev = ownJob(jobs, jobId);
+      if (dev.job.status !== 'started' || dev.job.jobType !== 'diagnose_and_fix' || !['inspected', 'quoted', 'approved'].includes(dev.job.caseStatus)) {
+        throw new BookingError('invalid_step');
+      }
+      const options = quoteOptionsFor(dev);
+      const ids = new Set(items.map((i) => i.serviceId));
+      if (items.length < 1 || items.length > 10 || ids.size !== items.length) throw new BookingError('invalid_items');
+      const lines = items.map((i) => {
+        const o = options.find((x) => x.serviceId === i.serviceId);
+        if (!o || !Number.isInteger(i.quantity) || i.quantity < 1 || i.quantity > 10) throw new BookingError('invalid_items');
+        if (i.unitPricePaise < o.minPaise || i.unitPricePaise > o.maxPaise) throw new BookingError('price_out_of_range');
+        return { serviceId: o.serviceId, name: o.name, quantity: i.quantity, unitPricePaise: i.unitPricePaise };
+      });
+      const totalPaise = lines.reduce((sum, l) => sum + l.unitPricePaise * l.quantity, 0);
+      dev.job.quote = { items: lines, totalPaise, note: note?.trim() || null };
+      dev.job.caseStatus = 'quoted';
+      dev.quotedAt = Date.now();
+      await writeJobs(jobs);
+    },
+    async raiseSos(jobId) {
+      try {
+        liveJob(await readJobs(), jobId, ['en_route', 'arrived', 'started']);
+      } catch {
+        throw new BookingError('sos_not_live');
+      }
+      return `sos-${jobId}`;
+    },
     pingLocation: async () => undefined,
-    requestExtension: () => Promise.reject(new BookingError('not_found')),
+    // Same checks as request_extension(): a started job, both notes, a bookable slot within 7 days.
+    async requestExtension(jobId, input) {
+      const jobs = await settledJobs();
+      const dev = liveJob(jobs, jobId, ['started']);
+      if (dev.job.extension?.status === 'pending') throw new BookingError('invalid_step');
+      const done = input.done.trim();
+      const left = input.left.trim();
+      if (done.length < 3 || done.length > 500 || left.length < 3 || left.length > 500) throw new BookingError('invalid_extension');
+      if (!isBookableSlot(input.slotStart) || Date.parse(input.slotStart) > Date.now() + MAX_VISIT_DAYS_AHEAD * 24 * 60 * 60 * 1000) {
+        throw new BookingError('slot_unavailable');
+      }
+      const id = `ext-${jobId}-${dev.job.visitNo}`;
+      dev.job.extension = { id, status: 'pending', slotStart: input.slotStart };
+      dev.ext = { at: Date.now(), reason: input.reason, done, left };
+      await writeJobs(jobs);
+      return id;
+    },
     verification: readChecks,
     async submitIdentity(document, last4, consent) {
       if (!consent) throw new BookingError('consent_required');

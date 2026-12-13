@@ -1,7 +1,7 @@
-import { isBookableSlot, MIN_BOOKING_PAISE, type CaseStatus } from '@fixzeo/shared';
+import { getBookableSlotDays, isBookableSlot, MIN_BOOKING_PAISE, type CaseStatus, type Trade } from '@fixzeo/shared';
 
 import type { KeyValueStorage, NewHome, Session } from '../Auth/AuthTypes';
-import { BookingError, type Booking, type BookingClient, type HomeSummary } from './BookingTypes';
+import { BookingError, type Booking, type BookingClient, type HomeSummary, type JobStatus, type LiveStatus } from './BookingTypes';
 import { getDevCatalog } from './DevCatalog';
 
 const OPEN: CaseStatus[] = ['new', 'triaged', 'inspection_booked', 'scheduled'];
@@ -10,8 +10,27 @@ const OPEN: CaseStatus[] = ['new', 'triaged', 'inspection_booked', 'scheduled'];
  * Development-only bookings, kept in local storage next to the dev auth account.
  * Applies the same rules as book_case() on the server so screens behave the same.
  */
-/** The demo jobs are always one visit with no request for another day. */
-const SINGLE_VISIT = { visitNo: 1, nextVisit: null, late: false, extension: null, searchExpired: false } as const;
+/**
+ * Instant ("now") bookings play a whole demo job, seconds after booking:
+ *  - searching 0-8 s, accepted 8-20 s, on the way 20-40 s (the expert moves on the map),
+ *    arrived 40-55 s, work started 55-75 s, work done from 75 s (the booking is then completed);
+ *  - plumbing: a team member comes along, and 10 s after work starts the expert asks for another
+ *    day. Approving books visit 2 for that day; declining lets the work finish 10 s later;
+ *  - carpentry: nobody accepts. After 8 s the search runs out; "Search again" finds nobody and
+ *    "Move to a time slot" books the same job for a slot;
+ *  - furniture assembly: "now" is not offered (no expert nearby).
+ */
+const AT = { accepted: 8, en_route: 20, arrived: 40, started: 55, extension: 65, work_done: 75 } as const;
+const AFTER_DECLINE_S = 10;
+const DEMO_START_CODE = '4821';
+const NO_EXPERT_TRADE: Trade = 'carpentry';
+const NOT_NOW_TRADE: Trade = 'furniture_assembly';
+/** Demo home in Madhapur, Hyderabad, and where the expert sets off from (about 3 km away). */
+const DEMO_HOME = { lat: 17.4483, lng: 78.3915 };
+const DEMO_START = { lat: 17.4691, lng: 78.3712 };
+
+/** A stored demo booking: the booking plus the customer's answer to a request for another day. */
+type DevBooking = Booking & { demoExtension?: { approved: boolean; at: string; slotStart: string } };
 
 /** Demo team: on "now" plumbing bookings the expert brings a team member along. */
 const DEMO_CREW = { name: 'Ramesh Repairs (demo)', leaderName: 'Ramesh Kumar' };
@@ -46,13 +65,25 @@ export function createDevBookingClient({
       cityTier: 2,
     }));
   }
-  async function readBookings(): Promise<Booking[]> {
+  /** Stored bookings, with "now" bookings moved along their demo job (as advance_job does on the server). */
+  async function readBookings(): Promise<DevBooking[]> {
     const raw = await storage.getItem(`fixzeo.devBookings.${await userId()}`);
-    return raw ? (JSON.parse(raw) as Booking[]) : [];
+    const list = raw ? (JSON.parse(raw) as DevBooking[]) : [];
+    let changed = false;
+    for (const b of list) {
+      const next = caseStatusFor(b);
+      if (next && next !== b.status) {
+        b.status = next;
+        changed = true;
+      }
+    }
+    if (changed) await writeBookings(list);
+    return list;
   }
-  async function writeBookings(list: Booking[]) {
+  async function writeBookings(list: DevBooking[]) {
     await storage.setItem(`fixzeo.devBookings.${await userId()}`, JSON.stringify(list));
   }
+  const strip = ({ demoExtension: _, ...b }: DevBooking): Booking => b;
 
   return {
     async getHomes() {
@@ -65,13 +96,13 @@ export function createDevBookingClient({
     },
     async listBookings() {
       await wait();
-      return readBookings();
+      return (await readBookings()).map(strip);
     },
     async getBooking(id) {
       await wait();
       const found = (await readBookings()).find((b) => b.id === id);
       if (!found) throw new BookingError('not_found');
-      return found;
+      return strip(found);
     },
     async book(b) {
       await wait();
@@ -160,41 +191,154 @@ export function createDevBookingClient({
       if (!(await readBookings()).some((b) => b.id === jobId)) throw new BookingError('sos_not_live');
       return `sos-${jobId}`;
     },
-    // The demo has no map positions: the tracking card shows its "waiting for location" state.
-    respondExtension: () => Promise.reject(new BookingError('not_found')),
+    async respondExtension(extensionId, approve) {
+      await wait();
+      const list = await readBookings();
+      const found = list.find((b) => `ext-${b.id}` === extensionId);
+      const stage = found ? demoJob(found) : null;
+      if (!found || !stage?.extension) throw new BookingError('not_found');
+      found.demoExtension = { approved: approve, at: new Date().toISOString(), slotStart: stage.extension.slotStart };
+      await writeBookings(list);
+    },
     // One demo customer is too few to rank: Home shows its hand-picked list instead.
     mostBookedServices: async () => [],
-    nowAvailability: async () => 'available',
-    retryNowSearch: async () => undefined,
-    moveNowToSlot: () => Promise.reject(new BookingError('not_found')),
-    liveLocation: async () => null,
+    nowAvailability: async (_homeId, trade) => (trade === NOT_NOW_TRADE ? 'no_expert_nearby' : 'available'),
+    async retryNowSearch(caseId) {
+      await wait();
+      const found = (await readBookings()).find((b) => b.id === caseId);
+      if (!found || !found.requestedNow || found.status === 'cancelled') throw new BookingError('not_found');
+      throw new BookingError('no_expert_nearby');
+    },
+    async moveNowToSlot(caseId, slotStart) {
+      await wait();
+      const list = await readBookings();
+      const found = list.find((b) => b.id === caseId);
+      if (!found || !found.requestedNow || !OPEN.includes(found.status)) throw new BookingError('not_found');
+      if (!isBookableSlot(slotStart)) throw new BookingError('slot_unavailable');
+      found.requestedNow = false;
+      found.slotStart = slotStart;
+      found.slotEnd = new Date(Date.parse(slotStart) + 2 * 60 * 60 * 1000).toISOString();
+      // As move_now_to_slot(): the case stays open (status unchanged) until an expert takes the new time.
+      await writeBookings(list);
+    },
+    async liveLocation(jobId) {
+      const found = (await readBookings()).find((b) => b.id === jobId);
+      const stage = found ? demoJob(found) : null;
+      if (!stage) return null;
+      // The expert moves from the start point to the home while on the way.
+      const t = Math.min(1, Math.max(0, (elapsedS(found!) - AT.en_route) / (AT.arrived - AT.en_route)));
+      const expert =
+        stage.status === 'en_route'
+          ? {
+              lat: DEMO_START.lat + (DEMO_HOME.lat - DEMO_START.lat) * t,
+              lng: DEMO_START.lng + (DEMO_HOME.lng - DEMO_START.lng) * t,
+              at: new Date().toISOString(),
+            }
+          : null;
+      return { jobStatus: stage.status, homeId: 'dev-home-0', home: DEMO_HOME, expert };
+    },
     pinHome: async () => undefined,
-    // Simulated matching for "now" bookings: searching for 8 s, then a demo pro moves along.
     async liveStatus(caseId) {
       const found = (await readBookings()).find((b) => b.id === caseId);
-      if (!found || !found.requestedNow) return null;
-      const t0 = Date.parse(found.createdAt);
-      const elapsed = (Date.now() - t0) / 1000;
-      const at = (s: number) => new Date(t0 + s * 1000).toISOString();
-      if (found.status === 'cancelled') {
-        return { jobId: caseId, status: 'cancelled', searchStartedAt: at(0), prosAlerted: 3, startCode: null, pro: null, times: {}, ...SINGLE_VISIT, crew: null, partners: [] };
-      }
-      const status = elapsed < 8 ? 'requested' : elapsed < 20 ? 'accepted' : 'en_route';
-      return {
-        jobId: caseId,
-        status,
-        searchStartedAt: at(0),
-        prosAlerted: elapsed < 8 ? 3 : 3,
-        startCode: status === 'requested' ? null : '4821',
-        pro: status === 'requested' ? null : { name: 'Ramesh Kumar (demo)', level: 3, jobsDone: 128, photoUrl: null, verified: true },
-        times: status === 'requested' ? {} : status === 'accepted' ? { accepted: at(8) } : { accepted: at(8), en_route: at(20) },
-        ...SINGLE_VISIT,
-        crew: status === 'requested' ? null : DEMO_CREW,
-        partners:
-          status !== 'requested' && found.trade === 'plumbing'
-            ? [{ name: 'Suresh Yadav (demo)', level: 2, photoUrl: DEMO_PARTNER_FACE, verified: true }]
-            : [],
-      };
+      return found ? demoJob(found) : null;
     },
   };
+}
+
+function elapsedS(b: Booking): number {
+  return (Date.now() - Date.parse(b.createdAt)) / 1000;
+}
+
+/** First bookable slot tomorrow or later, for the demo request for another day. */
+function nextDaySlot(): string {
+  const today = new Date().toDateString();
+  for (const day of getBookableSlotDays()) {
+    const slot = day.slots.find((s) => s.available && new Date(s.start).toDateString() !== today);
+    if (slot) return slot.start;
+  }
+  return new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+}
+
+/** Where the demo job of a "now" booking is, or null for other bookings. */
+function demoJob(b: DevBooking): LiveStatus | null {
+  if (!b.requestedNow) return null;
+  const t0 = Date.parse(b.createdAt);
+  const at = (s: number) => new Date(t0 + s * 1000).toISOString();
+  const elapsed = elapsedS(b);
+  const base = {
+    jobId: b.id,
+    searchStartedAt: at(0),
+    prosAlerted: 3,
+    visitNo: 1,
+    nextVisit: null,
+    late: false,
+    extension: null,
+    searchExpired: false,
+    crew: null,
+    partners: [],
+  };
+  if (b.status === 'cancelled') return { ...base, status: 'cancelled', startCode: null, pro: null, times: {} };
+  if (b.trade === NO_EXPERT_TRADE || elapsed < AT.accepted) {
+    return { ...base, status: 'requested', startCode: null, pro: null, times: {}, searchExpired: elapsed >= AT.accepted };
+  }
+
+  const ext = b.trade === 'plumbing' ? b.demoExtension : undefined;
+  const doneAt = ext && !ext.approved ? (Date.parse(ext.at) - t0) / 1000 + AFTER_DECLINE_S : AT.work_done;
+  const asking = b.trade === 'plumbing' && !ext;
+  const steps: [keyof LiveStatus['times'], number][] = [
+    ['accepted', AT.accepted],
+    ['en_route', AT.en_route],
+    ['arrived', AT.arrived],
+    ['started', AT.started],
+  ];
+  if (!asking) steps.push(['work_done', doneAt]);
+  const reached = steps.filter(([, s]) => elapsed >= s);
+  let status: JobStatus = reached[reached.length - 1]![0];
+  const times: LiveStatus['times'] = {};
+  for (const [step, s] of reached) times[step] = at(s);
+
+  const job: LiveStatus = {
+    ...base,
+    status,
+    startCode: status === 'started' || status === 'work_done' ? null : DEMO_START_CODE,
+    pro: { name: 'Ramesh Kumar (demo)', level: 3, jobsDone: 128, photoUrl: null, verified: true },
+    times,
+    crew: DEMO_CREW,
+    partners: b.trade === 'plumbing' ? [{ name: 'Suresh Yadav (demo)', level: 2, photoUrl: DEMO_PARTNER_FACE, verified: true }] : [],
+  };
+  if (asking && status === 'started' && elapsed >= AT.extension) {
+    const slotStart = nextDaySlot();
+    job.extension = {
+      id: `ext-${b.id}`,
+      reason: 'waiting_for_material',
+      done: 'Old pipe under the basin removed; leak stopped for now.',
+      left: 'Fit the new pipe and trap once the part arrives.',
+      slotStart,
+      slotEnd: new Date(Date.parse(slotStart) + 2 * 60 * 60 * 1000).toISOString(),
+    };
+  }
+  if (ext?.approved) {
+    // Visit 2 is booked for the agreed day: the expert comes again then.
+    status = 'accepted';
+    return {
+      ...job,
+      status,
+      startCode: DEMO_START_CODE,
+      times: {},
+      visitNo: 2,
+      nextVisit: { start: ext.slotStart, end: new Date(Date.parse(ext.slotStart) + 2 * 60 * 60 * 1000).toISOString() },
+    };
+  }
+  return job;
+}
+
+/** The case status the server would show for a booking's demo job (started -> in progress, done -> completed). */
+function caseStatusFor(b: DevBooking): CaseStatus | null {
+  const job = demoJob(b);
+  if (!job) return null;
+  if (job.status === 'work_done') return 'completed';
+  if (job.status === 'started' || job.visitNo > 1) return 'in_progress';
+  // accept_offer() moves the case to "scheduled" (Expert assigned) once an expert takes it.
+  if (job.status !== 'requested' && (b.status === 'new' || b.status === 'triaged')) return 'scheduled';
+  return null;
 }

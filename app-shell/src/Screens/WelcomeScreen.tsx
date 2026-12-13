@@ -29,16 +29,19 @@ export function WelcomeScreen() {
       </View>
       <Animated.View entering={FadeInUp.delay(600).duration(500)} style={{ paddingHorizontal: spacing.xl, paddingBottom: spacing.md, gap: spacing.md }}>
         <View style={{ gap: spacing.sm }}>
+          {/* The pro button already reads "Login / Join", so a second "I already have an account" would do the same thing. */}
           <Button
             size="large"
             label={t(`welcome.${role}.cta`)}
-            onPress={() => router.push({ pathname: '/login', params: { mode: 'signup' } })}
+            onPress={() => router.push(role === 'pro' ? '/login' : { pathname: '/login', params: { mode: 'signup' } })}
           />
-          <Button
-            variant="ghost"
-            label={t('welcome.haveAccount')}
-            onPress={() => router.push({ pathname: '/login', params: { mode: 'login' } })}
-          />
+          {role === 'pro' ? null : (
+            <Button
+              variant="ghost"
+              label={t('welcome.haveAccount')}
+              onPress={() => router.push({ pathname: '/login', params: { mode: 'login' } })}
+            />
+          )}
         </View>
         <AppText variant="caption" tone="faint" align="center">
           {t('welcome.terms')}

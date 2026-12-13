@@ -36,6 +36,13 @@ export function formatSlotTime(slotStart: string, t: TFunction, now: Date = new 
   return `${formatRelativeDay(toIstDateString(new Date(slotStart)), t, now)}, ${formatSlotHours(getIstHour(slotStart))}`;
 }
 
+/** When a booking was made: "Today, 6:52 am" (India time). */
+export function formatBookedAt(createdAt: string, t: TFunction, now: Date = new Date()) {
+  const d = new Date(createdAt);
+  const time = d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }).toLowerCase();
+  return `${formatRelativeDay(toIstDateString(d), t, now)}, ${time}`;
+}
+
 /** Saved address labels are stored in English ("Home", "Office", "Other"); show them in the app language. */
 export function translateHomeLabel(label: string, t: TFunction) {
   switch (label) {

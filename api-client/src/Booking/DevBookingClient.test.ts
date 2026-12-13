@@ -1,5 +1,5 @@
 import { getBookableSlotDays } from '@fixzeo/shared';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createDevAuthClient, createMemoryStorage, DEV_OTP } from '../Auth/DevAuthClient';
 import { createDevBookingClient } from './DevBookingClient';
@@ -77,5 +77,55 @@ describe('dev booking client', () => {
     await booking.cancel('case-1');
     expect((await booking.getBooking('case-1')).status).toBe('cancelled');
     await expect(booking.cancel('case-1')).rejects.toBeInstanceOf(BookingError);
+  });
+
+  describe('instant demo jobs', () => {
+    const t0 = new Date('2026-12-14T05:00:00Z');
+    const later = (s: number) => vi.setSystemTime(new Date(t0.getTime() + s * 1000));
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(t0);
+    });
+    afterEach(() => vi.useRealTimers());
+
+    async function bookNow(id: string, trade: 'electrical' | 'plumbing' | 'carpentry', serviceId: string) {
+      const [home] = await booking.getHomes();
+      await booking.book({ id, homeId: home!.id, trade, items: [{ serviceId, quantity: 2 }], slotStart: null });
+    }
+
+    it('plays the whole job and completes the booking', async () => {
+      await bookNow('now-el', 'electrical', 'dev-el_ceiling_fan_install');
+      const steps: [number, string][] = [[2, 'requested'], [10, 'accepted'], [25, 'en_route'], [45, 'arrived'], [60, 'started'], [80, 'work_done']];
+      for (const [s, status] of steps) {
+        later(s);
+        expect((await booking.liveStatus('now-el'))?.status).toBe(status);
+      }
+      expect((await booking.getBooking('now-el')).status).toBe('completed');
+      later(30);
+      expect((await booking.liveLocation('now-el'))?.expert).not.toBeNull();
+    });
+
+    it('asks for another day on plumbing and books visit 2 when approved', async () => {
+      await bookNow('now-pl', 'plumbing', 'dev-pl_basin_blocked');
+      later(70);
+      const live = await booking.liveStatus('now-pl');
+      expect(live?.status).toBe('started');
+      expect(live?.extension).not.toBeNull();
+      await booking.respondExtension(live!.extension!.id, true);
+      const next = await booking.liveStatus('now-pl');
+      expect([next?.status, next?.visitNo, next?.extension]).toEqual(['accepted', 2, null]);
+      expect(next?.nextVisit?.start).toBe(live!.extension!.slotStart);
+    });
+
+    it('runs out of experts on carpentry, then moves to a time slot', async () => {
+      await bookNow('now-cp', 'carpentry', 'dev-cp_lock_repair');
+      later(10);
+      expect((await booking.liveStatus('now-cp'))?.searchExpired).toBe(true);
+      await expect(booking.retryNowSearch('now-cp')).rejects.toEqual(new BookingError('no_expert_nearby'));
+      vi.useRealTimers();
+      await booking.moveNowToSlot('now-cp', firstSlot());
+      expect(await booking.liveStatus('now-cp')).toBeNull();
+      expect((await booking.getBooking('now-cp')).status).toBe('new');
+    });
   });
 });
