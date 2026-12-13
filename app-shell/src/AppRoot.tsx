@@ -27,9 +27,6 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { BookingDraftProvider } from './Booking/BookingDraft';
-import { CurrentPlaceGate } from './Location/CurrentPlace';
-
 const LANGUAGE_KEY = 'fixzeo.language';
 const storage = createSecureStorage();
 
@@ -225,24 +222,13 @@ export function EntryRedirect() {
 }
 
 /**
- * Layout for the signed-in (app) group. Customers also get the booking state shared by the booking
- * screens, and, until they save an address, their current location (see CurrentPlaceGate).
+ * Layout for the signed-in (app) group. An app can wrap the stack in its own providers (the customer
+ * app adds the booking state and, until an address is saved, the current location).
  */
-export function AppStack() {
+export function AppStack({ wrap }: { wrap?: (stack: ReactNode) => ReactNode }) {
   const { colors } = useTheme();
-  const role = useAppRole();
   const stack = <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />;
-  return (
-    <Gate area="app">
-      {role === 'customer' ? (
-        <BookingDraftProvider>
-          <CurrentPlaceGate>{stack}</CurrentPlaceGate>
-        </BookingDraftProvider>
-      ) : (
-        stack
-      )}
-    </Gate>
-  );
+  return <Gate area="app">{wrap ? wrap(stack) : stack}</Gate>;
 }
 
 const styles = StyleSheet.create({

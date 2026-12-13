@@ -14,17 +14,14 @@
     "@fixzeo/ui": "*"
   },
   "peerDependencies": {
-    "expo-constants": "*",
     "expo-router": "*",
     "expo-location": "*",
-    "expo-image-picker": "*",
     "expo-status-bar": "*",
     "lucide-react-native": "*",
     "react": "*",
     "react-native": "*",
     "react-native-gesture-handler": "*",
     "react-native-reanimated": "*",
-    "react-native-safe-area-context": "*",
-    "react-native-svg": "*"
+    "react-native-safe-area-context": "*"
   }
 }

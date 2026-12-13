@@ -1,6 +1,8 @@
+// Code both apps use. Screens used by one app only live in that app (Fixzeo.UI/ui/src,
+// Fixzeo.Provider.UI/ui/src).
+
 // Layouts and navigation
 export { AppRoot, AppStack, AuthStack, EntryRedirect, OnboardingStack, useAppRole, type BackendEnv } from './AppRoot';
-export { CustomerTabs } from './Navigation/CustomerTabs';
 export { TopBar } from './Components/TopBar';
 
 // Sign-up and sign-in
@@ -8,11 +10,27 @@ export { WelcomeScreen } from './Screens/WelcomeScreen';
 export { PhoneScreen } from './Screens/PhoneScreen';
 export { OtpScreen } from './Screens/OtpScreen';
 export { NameScreen } from './Screens/NameScreen';
-export { AddressScreen } from './Screens/AddressScreen';
 
-// Signed in
-export { HomeScreen } from './Screens/HomeScreen';
-export { ProHomeScreen } from './Screens/ProHomeScreen';
-export { ServicesTabScreen, BookingsTabScreen, AccountTabScreen } from './Screens/CustomerTabScreens';
-export { QuickFixItemsScreen, DescribeProblemScreen, ChooseTimeScreen, ReviewBookingScreen } from './Screens/BookingFlowScreens';
-export { BookingDetailScreen } from './Screens/BookingDetailScreen';
+// Booking pieces shown in both apps
+export { BookingCard, BookingStatusChip, QuantityStepper, TradeIcon } from './Booking/BookingComponents';
+export {
+  BOOKABLE_TRADES,
+  BookingDraftProvider,
+  isBookableTrade,
+  useBookingDraft,
+  type BookableTrade,
+} from './Booking/BookingDraft';
+export {
+  formatRelativeDay,
+  formatSlotTime,
+  getDaysFromToday,
+  getLocalizedText,
+  translateHomeLabel,
+} from './Booking/BookingFormatters';
+export { ChoiceChip } from './Components/ChoiceChip';
+export { JobTicket, TicketStatus } from './Components/JobTicket';
+export { SosButton } from './Components/SosButton';
+
+// Errors and location
+export { getAuthErrorMessageKey, getBookingErrorMessageKey } from './Errors/ErrorMessageKeys';
+export { describePlace, readDeviceLocation, useShareLocation, type PlaceGuess } from './Location/DeviceLocation';
