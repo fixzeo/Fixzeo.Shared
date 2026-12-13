@@ -1,5 +1,5 @@
 /**
- * Shared domain constants. The database enums in supabase/migrations must match these.
+ * Shared domain constants. The database enums in Fixzeo.Database/supabase/migrations must match these.
  * Source of truth for the rules: docs/MasterPlan.pdf
  */
 

@@ -1,6 +1,6 @@
 /**
  * Booking time slots. The server checks the same rules in private.check_slot()
- * (supabase/migrations/20261207100000_bookings.sql); keep both in sync.
+ * (Fixzeo.Database/supabase/migrations/20261207100000_bookings.sql); keep both in sync.
  *
  * India has one time zone (UTC+5:30, no daylight saving), so IST is computed with a fixed offset
  * and works the same on every phone, whatever its own time zone.

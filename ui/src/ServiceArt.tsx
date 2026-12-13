@@ -16,7 +16,7 @@ export const NEUTRAL_ART_CARD = { bg: '#F2F4F8', border: '#E3E8EF' } as const;
  * its own accent colour, with technicians in navy overalls. Drawn as SVG, so they stay crisp at any size.
  * `neutral` swaps the tinted backdrop for grey, for pictures on grey cards. `onNavy` draws a trade as one
  * bold object, made for a navy circle.
- * Regenerate with packages/ui/scripts/generate-service-scenes.py.
+ * Regenerate with Fixzeo.Shared/ui/scripts/generate-service-scenes.py.
  */
 export function ServiceArt({
   kind,
