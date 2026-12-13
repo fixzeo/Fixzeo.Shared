@@ -36,7 +36,7 @@ export function getSupabaseClient(config: SupabaseConfig, storage: KeyValueStora
   return shared;
 }
 
-/** A local Supabase (supabase start) uses fixed test OTPs from Fixzeo.Database/supabase/config.jsonc. */
+/** A local Supabase (supabase start) uses fixed test OTPs from api/supabase/config.jsonc in the Fixzeo.API repo. */
 function isLocal(url: string) {
   return /^https?:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2|192\.168\.)/.test(url);
 }

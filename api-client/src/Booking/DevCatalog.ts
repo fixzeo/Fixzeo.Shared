@@ -1,4 +1,4 @@
-/* Generated from the WorkLife Service Catalogue v2.0 (same data as Fixzeo.Database/supabase/migrations/20261210100100_worklife_catalogue.sql). */
+/* Generated from the WorkLife Service Catalogue v2.0 (same data as api/supabase/migrations/20261210100100_worklife_catalogue.sql in the Fixzeo.API repo). */
 import type { CityTier, JobType, Trade } from '@fixzeo/shared';
 
 import type { CatalogService } from './BookingTypes';

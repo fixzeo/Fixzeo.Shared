@@ -1,5 +1,5 @@
-// Code both apps use. Screens used by one app only live in that app (Fixzeo.UI/ui/src,
-// Fixzeo.Provider.UI/ui/src).
+// Code both apps use. Screens used by one app only live in that app's repo (Fixzeo.UI,
+// Fixzeo.Provider.UI).
 
 // Layouts and navigation
 export { AppRoot, AppStack, AuthStack, EntryRedirect, OnboardingStack, useAppRole, type BackendEnv } from './AppRoot';

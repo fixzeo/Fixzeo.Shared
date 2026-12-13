@@ -2,12 +2,12 @@
 
 One geometry feeds both outputs, so the in-app logo and the launcher icons always match.
 
-Usage (from the repo root):
+Usage (from the folder that holds the Fixzeo repos side by side):
   python -I Fixzeo.Shared/ui/scripts/generate-logo.py <preview-dir>
 
 Writes:
   Fixzeo.Shared/ui/src/LogoPaths.ts             the mark as SVG path data (viewBox 0 0 360 360)
-  Fixzeo.UI/ui, Fixzeo.Provider.UI/ui: assets/images/*.png   icon, adaptive icon layers, splash, favicon
+  Fixzeo.UI/ui, Fixzeo.Provider.UI/ui (sibling repos): assets/images/*.png   icon, adaptive icon layers, splash, favicon
   <preview-dir>/logo-preview.html               a page that shows every output side by side
 """
 
