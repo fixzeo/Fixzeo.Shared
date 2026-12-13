@@ -8,6 +8,7 @@ import {
   type CrewMember,
   type CrewRequestForMe,
   type CrewRequestKind,
+  type TeamMate,
   type JobOffer,
   type MyCrew,
   type OfferItem,
@@ -140,7 +141,8 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
         role: ProJob['role'];
         lead_name: string;
         can_ask: boolean;
-        sent_by: { crew_name: string; leader_name: string } | null;
+        can_give: boolean;
+        sent_by: { crew_name: string; giver_name: string } | null;
         partners: { pro_id: string; name: string; photo_path: string | null }[] | null;
         requests: { id: string; kind: CrewRequestKind; status: 'pending' | 'declined'; pro_id: string; name: string }[] | null;
       }[];
@@ -176,7 +178,8 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
         role: j.role ?? 'lead',
         leadName: j.lead_name,
         canAsk: !!j.can_ask,
-        sentBy: j.sent_by ? { crewName: j.sent_by.crew_name, leaderName: j.sent_by.leader_name } : null,
+        canGive: !!j.can_give,
+        sentBy: j.sent_by ? { crewName: j.sent_by.crew_name, giverName: j.sent_by.giver_name } : null,
         partners: await Promise.all(
           (j.partners ?? []).map(async (p) => ({ proId: p.pro_id, name: p.name, photoUrl: await photoUrl(p.photo_path) })),
         ),
@@ -276,14 +279,15 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
           name: string;
           members: { pro_id: string; name: string; photo_path: string | null; trades: Trade[]; level: number; active: boolean; verified: boolean; busy: boolean }[];
           invites: { id: string; phone_last4: string }[];
-          jobs_out: { job_id: string; status: ProJob['status']; trade: Trade; member_name: string; slot_start: string | null; requested_now: boolean }[];
         } | null;
+        mates: { pro_id: string; name: string; photo_path: string | null; trades: Trade[]; level: number; is_leader: boolean; active: boolean; verified: boolean; busy: boolean }[] | null;
+        jobs_out: { job_id: string; status: ProJob['status']; trade: Trade; member_name: string; slot_start: string | null; requested_now: boolean }[] | null;
         member_of: { crew_id: string; name: string; leader_name: string } | null;
         invites_for_me: { id: string; crew_name: string; leader_name: string }[];
         requests_for_me: {
           id: string;
           kind: CrewRequestKind;
-          leader_name: string;
+          from_name: string;
           crew_name: string;
           trade: Trade;
           job_type: JobType;
@@ -312,22 +316,34 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
                 })),
               ),
               invites: led.invites.map((i) => ({ id: i.id, phoneLast4: i.phone_last4 })),
-              jobsOut: led.jobs_out.map((j) => ({
-                jobId: j.job_id,
-                status: j.status,
-                trade: j.trade,
-                memberName: j.member_name,
-                slotStart: j.slot_start,
-                requestedNow: j.requested_now,
-              })),
             }
           : null,
+        mates: await Promise.all(
+          (raw.mates ?? []).map<Promise<TeamMate>>(async (m) => ({
+            proId: m.pro_id,
+            name: m.name,
+            photoUrl: await photoUrl(m.photo_path),
+            trades: m.trades,
+            level: m.level,
+            isLeader: m.is_leader,
+            verified: m.verified && m.active,
+            busy: m.busy,
+          })),
+        ),
+        jobsOut: (raw.jobs_out ?? []).map((j) => ({
+          jobId: j.job_id,
+          status: j.status,
+          trade: j.trade,
+          memberName: j.member_name,
+          slotStart: j.slot_start,
+          requestedNow: j.requested_now,
+        })),
         memberOf: raw.member_of ? { crewId: raw.member_of.crew_id, name: raw.member_of.name, leaderName: raw.member_of.leader_name } : null,
         invitesForMe: (raw.invites_for_me ?? []).map((i) => ({ id: i.id, crewName: i.crew_name, leaderName: i.leader_name })),
         requestsForMe: (raw.requests_for_me ?? []).map<CrewRequestForMe>((r) => ({
           id: r.id,
           kind: r.kind,
-          leaderName: r.leader_name,
+          fromName: r.from_name,
           crewName: r.crew_name,
           trade: r.trade,
           jobType: r.job_type,
@@ -383,13 +399,14 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
  * No staff exist in demo mode, so once both are sent the demo passes all four checks and makes
  * the pro active (reload to go online).
  *
- * Teams (no other demo users exist, so the other side is played by the demo):
- *  - Leader: starting a team adds two demo members and one booked demo job. When the leader asks
- *    a member to come along or take the job, Suresh accepts and Imran declines, 4 seconds later.
- *  - Member: a pro without a team sees an invite from a demo team. After joining, the demo leader
- *    asks him to come along on a job, which he can accept or decline.
+ * Teams (no other demo users exist, so teammates are played by the demo):
+ *  - Leader: starting a team adds two demo members and one booked demo job.
+ *  - Member: a pro without a team sees an invite from a demo team. Joining adds the pro's own
+ *    booked demo job, and a request from the demo leader to come along on another job.
+ * When the pro asks a teammate about a job, Lakshmi and Suresh say yes and Imran says no, 4 s later.
  */
-const DEMO_MEMBERS: { proId: string; name: string; accepts: boolean }[] = [
+const DEMO_PEOPLE: { proId: string; name: string; accepts: boolean }[] = [
+  { proId: 'dev-lakshmi', name: 'Lakshmi Rao (demo)', accepts: true },
   { proId: 'dev-suresh', name: 'Suresh Kumar (demo)', accepts: true },
   { proId: 'dev-imran', name: 'Imran Shaikh (demo)', accepts: false },
 ];
@@ -404,11 +421,11 @@ interface DevRequest {
   status: 'pending' | 'declined' | 'accepted' | 'cancelled';
   at: number;
 }
-/** The demo job, plus who the leader has asked and who goes. */
+/** A demo job, plus who this pro asked about it and who took it. */
 interface DevJob {
   job: ProJob;
   requests: DevRequest[];
-  /** Member who took the job (it left the leader). */
+  /** Teammate who took the job (it left this pro). */
   transferredTo: string | null;
 }
 interface DevTeam {
@@ -456,44 +473,47 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
   async function writeTeam(team: DevTeam) {
     await storage.setItem(`${await key()}.team`, JSON.stringify(team));
   }
-  async function readJob(): Promise<DevJob | null> {
-    const raw = await storage.getItem(`${await key()}.demoJob`);
-    return raw ? (JSON.parse(raw) as DevJob) : null;
+  async function readJobs(): Promise<DevJob[]> {
+    const raw = await storage.getItem(`${await key()}.demoJobs`);
+    return raw ? (JSON.parse(raw) as DevJob[]) : [];
   }
-  async function writeJob(job: DevJob | null) {
-    if (job) await storage.setItem(`${await key()}.demoJob`, JSON.stringify(job));
-    else await storage.removeItem(`${await key()}.demoJob`);
+  async function writeJobs(jobs: DevJob[]) {
+    await storage.setItem(`${await key()}.demoJobs`, JSON.stringify(jobs));
   }
   async function trade(): Promise<Trade> {
     return (await read())?.trades[0] ?? 'electrical';
   }
-  function tomorrowAt10() {
+  function tomorrowAt(hour: number) {
     const slot = new Date();
     slot.setDate(slot.getDate() + 1);
-    slot.setHours(10, 0, 0, 0);
+    slot.setHours(hour, 0, 0, 0);
     return slot.toISOString();
   }
-  function demoJob(jobTrade: Trade, role: ProJob['role']): ProJob {
+  function demoJob(jobId: string, jobTrade: Trade, role: ProJob['role']): ProJob {
+    const lead = role === 'lead';
     return {
-      jobId: role === 'lead' ? 'dev-crew-job' : 'dev-partner-job',
+      jobId,
       status: 'accepted',
       trade: jobTrade,
       jobType: 'quick_fix',
       caseStatus: 'scheduled',
       requestedNow: false,
-      slotStart: tomorrowAt10(),
-      estimatePaise: role === 'lead' ? 39900 : null,
+      slotStart: tomorrowAt(lead ? 10 : 15),
+      estimatePaise: lead ? 39900 : null,
       description: null,
-      customerName: 'Ravi',
-      address: 'B-204, Patrika Nagar, Hitech City - 500081',
-      items: [{ name: { en: 'Fan repair (demo)', hi: 'पंखा ठीक करना (डेमो)' }, quantity: 1 }],
+      customerName: lead ? 'Ravi' : 'Anita',
+      address: lead ? 'B-204, Patrika Nagar, Hitech City - 500081' : 'Flat 12, Lake View, Near City Hospital - 500081',
+      items: lead
+        ? [{ name: { en: 'Fan repair (demo)', hi: 'पंखा ठीक करना (डेमो)' }, quantity: 1 }]
+        : [{ name: { en: 'Diwali lights (demo)', hi: 'दिवाली लाइट (डेमो)' }, quantity: 1 }],
       quote: null,
       visitNo: 1,
       extension: null,
       handover: null,
       role,
-      leadName: role === 'lead' ? 'You' : DEMO_TEAM.leaderName,
-      canAsk: role === 'lead',
+      leadName: lead ? 'You' : DEMO_TEAM.leaderName,
+      canAsk: lead,
+      canGive: lead,
       sentBy: null,
       partners: [],
       requests: [],
@@ -501,14 +521,21 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
   }
   const newId = () => `dev-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-  /** Demo members answer a few seconds after being asked. */
-  async function settle(dev: DevJob): Promise<DevJob> {
+  /** The demo teammates of this pro: his members as leader, or the demo team as a member. */
+  function matesOf(team: DevTeam): typeof DEMO_PEOPLE {
+    if (team.led) return DEMO_PEOPLE.filter((p) => p.proId !== 'dev-lakshmi' && !team.led?.removed.includes(p.proId));
+    if (team.member) return DEMO_PEOPLE;
+    return [];
+  }
+
+  /** Demo teammates answer a few seconds after being asked. */
+  function settle(dev: DevJob): boolean {
     let changed = false;
     for (const r of dev.requests) {
       if (r.status !== 'pending' || Date.now() - r.at < ANSWER_AFTER_MS) continue;
-      const member = DEMO_MEMBERS.find((m) => m.proId === r.proId);
+      const person = DEMO_PEOPLE.find((m) => m.proId === r.proId);
       changed = true;
-      if (!member?.accepts || (r.kind === 'transfer' && dev.job.status !== 'accepted')) {
+      if (!person?.accepts || (r.kind === 'transfer' && dev.job.status !== 'accepted')) {
         r.status = 'declined';
         continue;
       }
@@ -520,12 +547,17 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
         dev.job.partners = dev.job.partners.filter((p) => p.proId !== r.proId);
       }
     }
-    if (changed) await writeJob(dev);
-    return dev;
+    return changed;
   }
-  async function leaderJob(jobId: string): Promise<DevJob> {
-    const dev = await readJob();
-    if (!dev || dev.job.jobId !== jobId || dev.job.role !== 'lead' || dev.transferredTo) throw new BookingError('not_found');
+  async function settledJobs(): Promise<DevJob[]> {
+    const jobs = await readJobs();
+    if (jobs.map(settle).some(Boolean)) await writeJobs(jobs);
+    return jobs;
+  }
+  /** One of this pro's own demo jobs that is still his. */
+  function ownJob(jobs: DevJob[], jobId: string): DevJob {
+    const dev = jobs.find((d) => d.job.jobId === jobId);
+    if (!dev || dev.job.role !== 'lead' || dev.transferredTo) throw new BookingError('not_found');
     return dev;
   }
 
@@ -544,26 +576,29 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
     accept: () => Promise.reject(new BookingError('offer_taken')),
     decline: async () => undefined,
     async jobs() {
-      const stored = await readJob();
-      if (!stored) return [];
-      const dev = await settle(stored);
-      // A job a member took is no longer the leader's.
-      if (dev.transferredTo) return [];
-      const visible = dev.requests.filter((r) => r.status === 'pending' || r.status === 'declined');
-      return [{ ...dev.job, requests: visible.map((r) => ({ id: r.id, kind: r.kind, status: r.status as 'pending' | 'declined', proId: r.proId, name: r.name })) }];
+      const jobs = await settledJobs();
+      // A job a teammate took is no longer this pro's.
+      return jobs
+        .filter((d) => !d.transferredTo)
+        .map((d) => ({
+          ...d.job,
+          requests: d.requests
+            .filter((r) => r.status === 'pending' || r.status === 'declined')
+            .map((r) => ({ id: r.id, kind: r.kind, status: r.status as 'pending' | 'declined', proId: r.proId, name: r.name })),
+        }));
     },
     async advance(jobId, to) {
-      const dev = await readJob();
-      if (!dev || dev.job.jobId !== jobId || dev.job.role !== 'lead' || dev.transferredTo) throw new BookingError('not_found');
+      const jobs = await readJobs();
+      const dev = ownJob(jobs, jobId);
       const steps: Record<string, string> = { accepted: 'en_route', en_route: 'arrived', arrived: 'started', started: 'work_done' };
       if (steps[dev.job.status] !== to) throw new BookingError('invalid_step');
       if (to === 'work_done') {
-        await writeJob(null);
+        await writeJobs(jobs.filter((d) => d !== dev));
         return;
       }
       dev.job.status = to;
       if (to === 'started') dev.job.caseStatus = 'in_progress';
-      await writeJob(dev);
+      await writeJobs(jobs);
     },
     quoteOptions: () => Promise.reject(new BookingError('not_found')),
     submitQuote: () => Promise.reject(new BookingError('not_found')),
@@ -583,21 +618,21 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
     async myCrew() {
       const team = await readTeam();
       const jobTrade = await trade();
-      const stored = await readJob();
-      const dev = stored ? await settle(stored) : null;
-      const busyIds = new Set(dev && dev.job.status !== 'accepted' ? dev.job.partners.map((p) => p.proId) : []);
+      const jobs = await settledJobs();
+      // Teammates going along on a job that has set off are busy.
+      const busyIds = new Set(jobs.filter((d) => d.job.status !== 'accepted').flatMap((d) => d.job.partners.map((p) => p.proId)));
       const requestsForMe: CrewRequestForMe[] =
         team.member?.request.status === 'pending'
           ? [
               {
                 id: team.member.request.id,
                 kind: 'join',
-                leaderName: DEMO_TEAM.leaderName,
+                fromName: DEMO_TEAM.leaderName,
                 crewName: DEMO_TEAM.name,
                 trade: jobTrade,
                 jobType: 'quick_fix',
                 requestedNow: false,
-                slotStart: tomorrowAt10(),
+                slotStart: tomorrowAt(15),
                 area: 'Near City Hospital - 500081',
                 estimatePaise: null,
                 items: [{ name: { en: 'Diwali lights (demo)', hi: 'दिवाली लाइट (डेमो)' }, quantity: 1 }],
@@ -605,36 +640,36 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
             ]
           : [];
       return {
-        led: team.led
-          ? {
-              id: 'dev-crew',
-              name: team.led.name,
-              members: DEMO_MEMBERS.filter((m) => !team.led?.removed.includes(m.proId)).map((m) => ({
-                proId: m.proId,
-                name: m.name,
-                photoUrl: null,
-                trades: [jobTrade],
-                level: 2,
-                verified: true,
-                busy: busyIds.has(m.proId),
-              })),
-              invites: team.led.invites,
-              jobsOut:
-                dev?.transferredTo && dev.job.role === 'lead'
-                  ? [
-                      {
-                        jobId: dev.job.jobId,
-                        status: dev.job.status,
-                        trade: dev.job.trade,
-                        memberName: DEMO_MEMBERS.find((m) => m.proId === dev.transferredTo)?.name ?? '',
-                        slotStart: dev.job.slotStart,
-                        requestedNow: dev.job.requestedNow,
-                      },
-                    ]
-                  : [],
-            }
-          : null,
+        led: team.led ? { id: 'dev-crew', name: team.led.name, invites: team.led.invites, members: matesOf(team).map((m) => ({
+          proId: m.proId,
+          name: m.name,
+          photoUrl: null,
+          trades: [jobTrade],
+          level: 2,
+          verified: true,
+          busy: busyIds.has(m.proId),
+        })) } : null,
         memberOf: team.member ? { crewId: DEMO_TEAM.crewId, name: DEMO_TEAM.name, leaderName: DEMO_TEAM.leaderName } : null,
+        mates: matesOf(team).map((m) => ({
+          proId: m.proId,
+          name: m.name,
+          photoUrl: null,
+          trades: [jobTrade],
+          level: m.proId === 'dev-lakshmi' ? 4 : 2,
+          isLeader: m.proId === 'dev-lakshmi',
+          verified: true,
+          busy: busyIds.has(m.proId),
+        })),
+        jobsOut: jobs
+          .filter((d) => d.transferredTo)
+          .map((d) => ({
+            jobId: d.job.jobId,
+            status: d.job.status,
+            trade: d.job.trade,
+            memberName: DEMO_PEOPLE.find((m) => m.proId === d.transferredTo)?.name ?? '',
+            slotStart: d.job.slotStart,
+            requestedNow: d.job.requestedNow,
+          })),
         invitesForMe:
           !team.led && !team.member && !team.inviteDeclined
             ? [{ id: 'dev-invite', crewName: DEMO_TEAM.name, leaderName: DEMO_TEAM.leaderName }]
@@ -650,7 +685,8 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
       if (team.member) throw new BookingError('in_a_crew');
       if (name.trim().length < 2 || name.trim().length > 60) throw new BookingError('invalid_name');
       await writeTeam({ ...team, led: { name: name.trim(), invites: [], removed: [] } });
-      await writeJob({ job: demoJob(profile.trades[0] ?? 'electrical', 'lead'), requests: [], transferredTo: null });
+      const jobs = (await readJobs()).filter((d) => d.job.jobId !== 'dev-crew-job');
+      await writeJobs([...jobs, { job: demoJob('dev-crew-job', profile.trades[0] ?? 'electrical', 'lead'), requests: [], transferredTo: null }]);
     },
     async inviteMember(phone) {
       const team = await readTeam();
@@ -674,46 +710,55 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
         return;
       }
       await writeTeam({ ...team, member: { request: { id: newId(), status: 'pending' } } });
+      // The member's own order, to try asking teammates.
+      const jobs = (await readJobs()).filter((d) => d.job.jobId !== 'dev-own-job');
+      await writeJobs([...jobs, { job: demoJob('dev-own-job', await trade(), 'lead'), requests: [], transferredTo: null }]);
     },
     async leaveCrew() {
       const team = await readTeam();
       if (!team.member) throw new BookingError('not_found');
       await writeTeam({ ...team, member: null, inviteDeclined: true });
-      const dev = await readJob();
-      if (dev?.job.role === 'partner') await writeJob(null);
+      // Own jobs stay; jobs from the team and pending asks end.
+      const jobs = (await readJobs())
+        .filter((d) => d.job.role !== 'partner' && !d.transferredTo)
+        .map((d) => ({ ...d, requests: [], job: { ...d.job, canAsk: false, canGive: false } }));
+      await writeJobs(jobs);
     },
     async removeMember(proId) {
       const team = await readTeam();
-      if (!team.led || !DEMO_MEMBERS.some((m) => m.proId === proId)) throw new BookingError('not_found');
+      if (!team.led || !matesOf(team).some((m) => m.proId === proId)) throw new BookingError('not_found');
       team.led.removed.push(proId);
       await writeTeam(team);
-      const dev = await readJob();
-      if (dev && dev.job.status === 'accepted') {
+      const jobs = await readJobs();
+      for (const dev of jobs) {
+        if (dev.job.status !== 'accepted') continue;
         dev.job.partners = dev.job.partners.filter((p) => p.proId !== proId);
         dev.requests = dev.requests.filter((r) => r.proId !== proId);
         if (dev.transferredTo === proId) dev.transferredTo = null;
-        await writeJob(dev);
       }
+      await writeJobs(jobs);
     },
     async askMember(jobId, proId, kind) {
-      const dev = await leaderJob(jobId);
-      const team = await readTeam();
-      const member = DEMO_MEMBERS.find((m) => m.proId === proId && !team.led?.removed.includes(m.proId));
-      if (!member) throw new BookingError('not_in_crew');
+      const jobs = await readJobs();
+      const dev = ownJob(jobs, jobId);
+      const person = matesOf(await readTeam()).find((m) => m.proId === proId);
+      if (!person) throw new BookingError('not_in_crew');
       if (kind === 'transfer' && dev.job.status !== 'accepted') throw new BookingError('invalid_step');
+      if (kind === 'transfer' && !dev.job.canGive) throw new BookingError('job_was_given');
       if (dev.job.partners.some((p) => p.proId === proId)) throw new BookingError('already_on_job');
       if (kind === 'join' && dev.job.partners.length + dev.requests.filter((r) => r.kind === 'join' && r.status === 'pending').length >= 3) {
         throw new BookingError('too_many_partners');
       }
       dev.requests = dev.requests.filter((r) => r.proId !== proId && !(kind === 'transfer' && r.kind === 'transfer' && r.status === 'pending'));
-      dev.requests.push({ id: newId(), proId, name: member.name, kind, status: 'pending', at: Date.now() });
-      await writeJob(dev);
+      dev.requests.push({ id: newId(), proId, name: person.name, kind, status: 'pending', at: Date.now() });
+      await writeJobs(jobs);
     },
     async cancelRequest(requestId) {
-      const dev = await readJob();
+      const jobs = await readJobs();
+      const dev = jobs.find((d) => d.requests.some((r) => r.id === requestId));
       if (!dev) throw new BookingError('not_found');
       dev.requests = dev.requests.filter((r) => r.id !== requestId);
-      await writeJob(dev);
+      await writeJobs(jobs);
     },
     async answerRequest(requestId, accept) {
       const team = await readTeam();
@@ -723,20 +768,20 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
       team.member.request.status = accept ? 'accepted' : 'declined';
       await writeTeam(team);
       if (accept) {
-        const job = demoJob(await trade(), 'partner');
-        job.items = [{ name: { en: 'Diwali lights (demo)', hi: 'दिवाली लाइट (डेमो)' }, quantity: 1 }];
-        await writeJob({ job, requests: [], transferredTo: null });
+        const jobs = (await readJobs()).filter((d) => d.job.jobId !== 'dev-partner-job');
+        await writeJobs([...jobs, { job: demoJob('dev-partner-job', await trade(), 'partner'), requests: [], transferredTo: null }]);
       }
     },
     async partnerOff(jobId, proId) {
-      const dev = await readJob();
-      if (!dev || dev.job.jobId !== jobId) throw new BookingError('not_found');
+      const jobs = await readJobs();
+      const dev = jobs.find((d) => d.job.jobId === jobId);
+      if (!dev) throw new BookingError('not_found');
       if (dev.job.role === 'partner') {
-        await writeJob(null);
+        await writeJobs(jobs.filter((d) => d !== dev));
         return;
       }
       dev.job.partners = dev.job.partners.filter((p) => p.proId !== proId);
-      await writeJob(dev);
+      await writeJobs(jobs);
     },
     returnJob: () => Promise.reject(new BookingError('not_found')),
   };

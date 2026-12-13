@@ -139,6 +139,7 @@ export type BookingErrorCode =
   | 'not_verified'
   | 'person_busy'
   | 'too_many_partners'
+  | 'job_was_given'
   | 'already_on_job'
   | 'wrong_trade'
   | 'network'
@@ -192,6 +193,7 @@ const SERVER_CODES: readonly BookingErrorCode[] = [
   'not_verified',
   'person_busy',
   'too_many_partners',
+  'job_was_given',
   'already_on_job',
   'wrong_trade',
 ];
@@ -398,13 +400,15 @@ export interface ProJob {
   role: 'lead' | 'partner';
   /** The job's expert (this pro, or the one a partner goes with). */
   leadName: string;
-  /** This pro leads a team and holds the job: he can ask members to come along or take it. */
+  /** This pro is in a team and holds the job: he can ask teammates to come along. */
   canAsk: boolean;
-  /** Set when the leader of a team gave this job to this member. */
-  sentBy: { crewName: string; leaderName: string } | null;
+  /** He can also give the job to a teammate (not for a job a teammate gave him). */
+  canGive: boolean;
+  /** Set when a teammate gave this job to this pro. "Can't go" hands it back to them. */
+  sentBy: { crewName: string; giverName: string } | null;
   /** Team members going along. */
   partners: { proId: string; name: string; photoUrl: string | null }[];
-  /** The leader's requests to members about this job: waiting, or declined in the last day. */
+  /** This pro's requests to teammates about this job: waiting, or declined in the last day. */
   requests: CrewRequestSent[];
 }
 
@@ -427,11 +431,12 @@ export interface CrewRequestSent {
   name: string;
 }
 
-/** A leader's request waiting for this member's answer. Only the area is shown until he accepts. */
+/** A teammate's request waiting for this pro's answer. Only the area is shown until he accepts. */
 export interface CrewRequestForMe {
   id: string;
   kind: CrewRequestKind;
-  leaderName: string;
+  /** The teammate who asked. */
+  fromName: string;
   crewName: string;
   trade: Trade;
   jobType: JobType;
@@ -456,18 +461,34 @@ export interface CrewMember {
   busy: boolean;
 }
 
+/** Someone else in this pro's team (the leader or a member), who can be asked about a job. */
+export interface TeamMate extends CrewMember {
+  isLeader: boolean;
+}
+
 export interface LedCrew {
   id: string;
   name: string;
   members: CrewMember[];
   invites: { id: string; phoneLast4: string }[];
-  /** Jobs this leader gave to members, still open. */
-  jobsOut: { jobId: string; status: JobStatus; trade: Trade; memberName: string; slotStart: string | null; requestedNow: boolean }[];
+}
+
+/** A job this pro gave to a teammate, still open. */
+export interface JobGivenOut {
+  jobId: string;
+  status: JobStatus;
+  trade: Trade;
+  memberName: string;
+  slotStart: string | null;
+  requestedNow: boolean;
 }
 
 export interface MyCrew {
   led: LedCrew | null;
   memberOf: { crewId: string; name: string; leaderName: string } | null;
+  /** Everyone else in this pro's team, leader first. Empty when he is in no team. */
+  mates: TeamMate[];
+  jobsOut: JobGivenOut[];
   invitesForMe: { id: string; crewName: string; leaderName: string }[];
   requestsForMe: CrewRequestForMe[];
 }
@@ -533,10 +554,10 @@ export interface ProClient {
   respondInvite(inviteId: string, accept: boolean): Promise<void>;
   leaveCrew(): Promise<void>;
   removeMember(proId: string): Promise<void>;
-  /** Leader: ask a member to come along ('join') or to take the job ('transfer'). */
+  /** Ask a teammate to come along ('join') or to take the job ('transfer'). */
   askMember(jobId: string, proId: string, kind: CrewRequestKind): Promise<void>;
   cancelRequest(requestId: string): Promise<void>;
-  /** Member: answer a leader's request. */
+  /** Answer a teammate's request. */
   answerRequest(requestId: string, accept: boolean): Promise<void>;
   /** A partner stops going along (himself), or the job's expert takes him off. */
   partnerOff(jobId: string, proId: string): Promise<void>;
