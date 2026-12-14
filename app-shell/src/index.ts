@@ -12,7 +12,7 @@ export { OtpScreen } from './Screens/OtpScreen';
 export { NameScreen } from './Screens/NameScreen';
 
 // Booking pieces shown in both apps
-export { BookingCard, BookingStatusChip, QuantityStepper, TradeIcon } from './Booking/BookingComponents';
+export { BookingCard, BookingStatusChip, QuantityStepper, TradeIcon, useTradeTint } from './Booking/BookingComponents';
 export {
   BOOKABLE_TRADES,
   BookingDraftProvider,
@@ -28,7 +28,6 @@ export {
   translateHomeLabel,
 } from './Booking/BookingFormatters';
 export { ChoiceChip } from './Components/ChoiceChip';
-export { JobTicket, TicketStatus } from './Components/JobTicket';
 export { SosButton } from './Components/SosButton';
 
 // Errors and location

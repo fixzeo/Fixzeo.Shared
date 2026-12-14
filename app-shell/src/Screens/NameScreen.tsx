@@ -2,9 +2,11 @@ import { useAuth } from '@fixzeo/api-client';
 import { useTranslation } from '@fixzeo/i18n';
 import { normalizeFullName, isValidName } from '@fixzeo/shared';
 import { AppText, Button, Screen, TextField, useTheme } from '@fixzeo/ui';
+import { UserRound } from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { AuthBadge } from '../Components/AuthBadge';
 import { useAppRole } from '../AppRoot';
 import { getAuthErrorMessageKey } from '../Errors/ErrorMessageKeys';
 
@@ -38,6 +40,7 @@ export function NameScreen() {
   return (
     <Screen>
       <View style={{ gap: spacing.sm, marginTop: spacing.xl, marginBottom: spacing.xl }}>
+        <AuthBadge icon={UserRound} />
         <AppText variant="title" accessibilityRole="header">
           {t('onboarding.name.title')}
         </AppText>
@@ -63,7 +66,7 @@ export function NameScreen() {
         onSubmitEditing={submit}
         error={error}
       />
-      <Button size="large" label={t('onboarding.name.cta')} loading={saving} onPress={submit} />
+      <Button variant="warm" size="large" label={t('onboarding.name.cta')} loading={saving} onPress={submit} />
       </View>
     </Screen>
   );

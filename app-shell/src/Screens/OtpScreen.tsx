@@ -2,10 +2,12 @@ import { useAuth } from '@fixzeo/api-client';
 import { useTranslation } from '@fixzeo/i18n';
 import { formatIndianMobile, normalizeIndianMobile } from '@fixzeo/shared';
 import { AppText, Button, OtpInput, Screen, useTheme } from '@fixzeo/ui';
+import { ShieldCheck } from 'lucide-react-native';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { AuthBadge } from '../Components/AuthBadge';
 import { TopBar } from '../Components/TopBar';
 import { getAuthErrorMessageKey } from '../Errors/ErrorMessageKeys';
 
@@ -72,6 +74,7 @@ function OtpForm({ phone, initialResend }: { phone: string; initialResend: numbe
           marginBottom: spacing.xl,
         }}
       >
+        <AuthBadge icon={ShieldCheck} />
         <AppText variant="title" accessibilityRole="header">
           {t('auth.otp.title')}
         </AppText>
@@ -84,7 +87,7 @@ function OtpForm({ phone, initialResend }: { phone: string; initialResend: numbe
           }}
         >
           <AppText tone="muted">{t('auth.otp.subtitle', { phone: formatIndianMobile(phone) })}</AppText>
-          <Pressable accessibilityRole="button" hitSlop={8} onPress={() => router.back()}>
+          <Pressable accessibilityRole="button" hitSlop={12} onPress={() => router.back()}>
             <AppText tone="primary" variant="bodyStrong">
               {t('auth.otp.changeNumber')}
             </AppText>
@@ -109,7 +112,7 @@ function OtpForm({ phone, initialResend }: { phone: string; initialResend: numbe
       />
 
       <View style={{ marginTop: spacing.xl }}>
-        <Button size="large" label={t('auth.otp.cta')} loading={loading} disabled={code.length !== OTP_LENGTH} onPress={() => verify()} />
+        <Button variant="warm" size="large" label={t('auth.otp.cta')} loading={loading} disabled={code.length !== OTP_LENGTH} onPress={() => verify()} />
       </View>
 
       <View style={{ gap: spacing.md, marginTop: spacing.lg, alignItems: 'center' }}>
@@ -128,7 +131,7 @@ function OtpForm({ phone, initialResend }: { phone: string; initialResend: numbe
             {t('auth.otp.resendIn', { seconds: secondsLeft })}
           </AppText>
         ) : (
-          <Pressable accessibilityRole="button" hitSlop={8} onPress={resend}>
+          <Pressable accessibilityRole="button" hitSlop={12} onPress={resend}>
             <AppText tone="primary" variant="bodyStrong">
               {t('auth.otp.resend')}
             </AppText>

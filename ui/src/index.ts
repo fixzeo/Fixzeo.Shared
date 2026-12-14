@@ -8,4 +8,6 @@ export { Screen, type ScreenProps } from './Screen';
 export { LogoMark, Wordmark } from './Logo';
 export { SegmentedControl, type SegmentOption } from './SegmentedControl';
 export { NEUTRAL_ART_CARD, ServiceArt, type ServiceArtKind } from './ServiceArt';
-export { DiagnoseArt, EmptyBookingsArt, ExpertAvatar, HomeFixArt, LanguageArt, ProWaitingArt } from './Illustrations';
+export { DiagnoseArt, EmptyBookingsArt, ExpertAvatar, ProWaitingArt } from './Illustrations';
+export { Card, Divider, InfoRow, ProgressSteps, StatusPill, type CardProps, type PillTone } from './Surfaces';
+export { Toggle, type ToggleProps } from './Toggle';

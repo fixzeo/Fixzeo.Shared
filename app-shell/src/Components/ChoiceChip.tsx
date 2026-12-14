@@ -8,15 +8,16 @@ export function ChoiceChip({ label, selected, onPress, disabled }: { label: stri
   return (
     <Pressable
       accessibilityRole="radio"
-      accessibilityState={{ selected, disabled }}
+      accessibilityLabel={label}
+      accessibilityState={{ checked: selected, disabled }}
       disabled={disabled}
       onPress={onPress}
       style={{
         flexDirection: 'row',
         alignItems: 'center',
         gap: spacing.xs,
+        minHeight: 44,
         paddingHorizontal: spacing.md,
-        paddingVertical: spacing.sm,
         borderRadius: radius.pill,
         borderWidth: 1,
         borderColor: selected ? colors.primary : colors.border,

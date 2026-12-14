@@ -21,9 +21,18 @@ export const teluguStrings: Strings = {
   welcome: {
     customer: {
       cta: 'మొదలుపెట్టండి',
+      titleBefore: 'ప్రతి ఇంటికీ ',
+      titleAccent: 'ఎక్స్‌పర్ట్',
+      titleAfter: ', మీ ఇంటి వద్దకే.',
+      body: 'హైదరాబాద్‌లో ఎలక్ట్రీషియన్లు, ప్లంబర్లు, కార్పెంటర్లు. స్థిర ధరలు, ఎలాంటి సర్‌ప్రైజ్‌లు లేవు.',
+      promisePrice: 'పని మొదలయ్యే ముందే స్థిర ధర',
     },
     pro: {
       cta: 'లాగిన్ / చేరండి',
+      titleBefore: 'మీ దగ్గరలోనే ',
+      titleAccent: 'పని',
+      titleAfter: ' పొందండి.',
+      body: 'పని ఒప్పుకునే ముందే మీకు ఎంత వస్తుందో చూడండి.',
     },
     haveAccount: 'నాకు ఇప్పటికే అకౌంట్ ఉంది',
     terms: 'కొనసాగితే, మీరు మా సేవా నిబంధనలు మరియు ప్రైవసీ పాలసీకి అంగీకరిస్తున్నారు.',
@@ -189,7 +198,8 @@ export const teluguStrings: Strings = {
     noneYet: 'ప్రస్తుతం ఏ ఎక్స్‌పర్ట్ ఖాళీగా లేరు. వేచి ఉండండి లేదా ఉచితంగా క్యాన్సిల్ చేయండి.',
     acceptedTitle: 'ఎక్స్‌పర్ట్ కేటాయించబడ్డారు',
     level: 'లెవెల్ {{level}} ఎక్స్‌పర్ట్',
-    jobsDone: '{{count}} పనులు పూర్తి',
+    jobsDone_one: '{{count}} పని పూర్తి',
+    jobsDone_other: '{{count}} పనులు పూర్తి',
     code: 'స్టార్ట్ కోడ్',
     codeHelp: 'ఎక్స్‌పర్ట్ మీ ఇంటి దగ్గర ఉండి పని మొదలుపెట్టడానికి సిద్ధంగా ఉన్నప్పుడే ఈ కోడ్ చెప్పండి.',
     steps: {
@@ -219,6 +229,7 @@ export const teluguStrings: Strings = {
   book: {
     services: {
       subtitle: 'స్థిరమైన లేబర్ ధరలు. పార్ట్స్ కావాలంటే షాప్ ధరకే మీరు కొంటారు.',
+      fixedPrice: 'స్థిర ధర',
       add: 'చేర్చండి',
       increase: 'ఇంకో {{name}} చేర్చండి',
       decrease: 'ఒక {{name}} తీసేయండి',
@@ -516,9 +527,11 @@ export const teluguStrings: Strings = {
     goOffline: 'ఆఫ్‌లైన్ అవ్వండి',
     newJob: 'కొత్త పని',
     earning: 'మీకు {{amount}} వస్తుంది',
+    earnLabel: 'మీ సంపాదన',
     accept: 'ఒప్పుకోండి',
     decline: 'వద్దు',
     secondsLeft: '{{seconds}} సె',
+    minutesLeft: '{{minutes}} ని {{seconds}} సె మిగిలింది',
     whenNow: 'ఇప్పుడే',
     currentJob: 'ప్రస్తుత పని',
     bookedJob: 'బుక్ అయిన పని',

@@ -20,7 +20,7 @@ export interface ScreenProps {
 
 /** Standard page: safe area, theme background, keyboard handling, consistent padding. */
 export function Screen({ children, footer, scroll = true, hero, plain = true }: PropsWithChildren<ScreenProps>) {
-  const { colors, spacing } = useTheme();
+  const { colors, spacing, shadows } = useTheme();
   const padding = { paddingHorizontal: spacing.lg };
 
   return (
@@ -47,7 +47,7 @@ export function Screen({ children, footer, scroll = true, hero, plain = true }: 
           <View style={[styles.root, padding, { paddingTop: spacing.lg }]}>{children}</View>
         )}
         {footer ? (
-          <View style={[padding, { paddingVertical: spacing.md, gap: spacing.md, backgroundColor: colors.surface, borderTopWidth: 1, borderColor: colors.border }]}>
+          <View style={[padding, { paddingVertical: spacing.md, gap: spacing.md, backgroundColor: colors.surface, boxShadow: shadows.raised }]}>
             {footer}
           </View>
         ) : null}

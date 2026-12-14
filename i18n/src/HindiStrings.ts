@@ -21,9 +21,18 @@ export const hindiStrings: Strings = {
   welcome: {
     customer: {
       cta: 'शुरू करें',
+      titleBefore: 'हर घर का ',
+      titleAccent: 'एक्सपर्ट',
+      titleAfter: ', आपके दरवाज़े पर।',
+      body: 'हैदराबाद में इलेक्ट्रीशियन, प्लंबर और कारपेंटर। तय दाम, कोई सरप्राइज़ नहीं।',
+      promisePrice: 'काम शुरू होने से पहले तय दाम',
     },
     pro: {
       cta: 'लॉगिन / जुड़ें',
+      titleBefore: 'अपने पास ',
+      titleAccent: 'काम',
+      titleAfter: ' पाएं।',
+      body: 'काम लेने से पहले देखें कि आपको कितना मिलेगा।',
     },
     haveAccount: 'मेरा पहले से अकाउंट है',
     terms: 'आगे बढ़कर आप हमारी सेवा की शर्तों और प्राइवेसी पॉलिसी से सहमत होते हैं।',
@@ -189,7 +198,8 @@ export const hindiStrings: Strings = {
     noneYet: 'अभी कोई एक्सपर्ट खाली नहीं है। इंतज़ार करें या मुफ़्त में कैंसल करें।',
     acceptedTitle: 'एक्सपर्ट तय हो गया',
     level: 'लेवल {{level}} एक्सपर्ट',
-    jobsDone: '{{count}} काम पूरे',
+    jobsDone_one: '{{count}} काम पूरा',
+    jobsDone_other: '{{count}} काम पूरे',
     code: 'स्टार्ट कोड',
     codeHelp: 'यह कोड तभी बताएं जब एक्सपर्ट आपके दरवाज़े पर काम शुरू करने को तैयार हो।',
     steps: {
@@ -219,6 +229,7 @@ export const hindiStrings: Strings = {
   book: {
     services: {
       subtitle: 'मज़दूरी के तय दाम। पार्ट्स चाहिए हों तो आप दुकान के दाम पर खरीदें।',
+      fixedPrice: 'तय दाम',
       add: 'जोड़ें',
       increase: 'एक और {{name}} जोड़ें',
       decrease: 'एक {{name}} हटाएं',
@@ -516,9 +527,11 @@ export const hindiStrings: Strings = {
     goOffline: 'ऑफ़लाइन जाएं',
     newJob: 'नया काम',
     earning: 'आपकी कमाई {{amount}}',
+    earnLabel: 'आपकी कमाई',
     accept: 'स्वीकार करें',
     decline: 'मना करें',
     secondsLeft: '{{seconds}} सेकंड',
+    minutesLeft: '{{minutes}} मिनट {{seconds}} सेकंड बाकी',
     whenNow: 'अभी',
     currentJob: 'अभी का काम',
     bookedJob: 'बुक किया गया काम',

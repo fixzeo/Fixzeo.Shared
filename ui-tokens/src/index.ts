@@ -38,6 +38,10 @@ export interface ColorTheme {
   /** Quiet highlight (light coral): live dots, icons, progress. */
   accent: string;
   accentSoft: string;
+  /** Warm amber for the one main action on a screen (Get started, Describe). Use with `onWarm` text. */
+  warm: string;
+  warmPressed: string;
+  onWarm: string;
   warning: string;
   danger: string;
   info: string;
@@ -70,6 +74,9 @@ export const lightColors: ColorTheme = {
   dangerSoft: '#FBE7E5',
   accent: '#5B84C4',
   accentSoft: '#F1F5FB',
+  warm: '#F2A93B',
+  warmPressed: '#E0962A',
+  onWarm: '#0B1630',
   warning: '#8A5A00',
   danger: '#B3261E',
   info: '#2E5E8C',
@@ -100,6 +107,9 @@ export const darkColors: ColorTheme = {
   dangerSoft: '#3A1D19',
   accent: '#7EA2E0',
   accentSoft: '#1E2C4A',
+  warm: '#F2B65A',
+  warmPressed: '#E0A246',
+  onWarm: '#0B1220',
   warning: '#E0B25C',
   danger: '#F2867B',
   info: '#8AB4DE',
@@ -145,6 +155,8 @@ export const fonts = {
 
 /** Text styles. Sizes are generous: many users are on small, low-cost phones. */
 export const typography = {
+  /** Big headlines on brand panels (Welcome, Home header). */
+  hero: { fontSize: 32, lineHeight: 37, fontFamily: fonts.title[700] },
   display: { fontSize: 30, lineHeight: 38, fontFamily: fonts.title[700] },
   title: { fontSize: 24, lineHeight: 32, fontFamily: fonts.title[700] },
   heading: { fontSize: 18, lineHeight: 25, fontFamily: fonts.title[700] },
@@ -159,11 +171,16 @@ export const typography = {
 /**
  * Soft, neutral shadows (CSS box-shadow syntax; React Native 0.76+ renders it on both platforms).
  * card: resting cards. raised: sticky bars and selected items. glow: the main button.
+ * lift: cards floating over a brand block. warmGlow: the warm main button.
  */
 export const shadows = {
-  card: '0px 1px 2px rgba(14, 26, 46, 0.04), 0px 4px 12px rgba(14, 26, 46, 0.05)',
+  card: '0px 1px 2px rgba(14, 26, 46, 0.05), 0px 6px 18px rgba(14, 26, 46, 0.07)',
   raised: '0px -2px 12px rgba(14, 26, 46, 0.08)',
   glow: '0px 6px 16px rgba(29, 59, 111, 0.30)',
+  /** Cards that float over a brand block (live job on Home, photos on Welcome). */
+  lift: '0px 12px 32px rgba(11, 22, 48, 0.18)',
+  /** The warm main button. */
+  warmGlow: '0px 6px 16px rgba(242, 169, 59, 0.35)',
   none: 'none',
 } as const;
 

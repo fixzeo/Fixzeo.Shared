@@ -4,7 +4,11 @@ import { ActivityIndicator, Pressable, StyleSheet, View, type PressableProps } f
 import { AppText } from './AppText';
 import { useTheme } from './Theme';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost';
+/**
+ * `warm`: the one main action on a screen (amber with navy text). Use at most once per screen.
+ * `danger`: confirms a step that cancels, removes or can't be undone (solid red, white text).
+ */
+export type ButtonVariant = 'primary' | 'warm' | 'danger' | 'secondary' | 'ghost';
 export type ButtonSize = 'default' | 'large';
 
 export interface ButtonProps extends Omit<PressableProps, 'children' | 'style'> {
@@ -46,13 +50,23 @@ export function Button({
               : pressed
                 ? colors.primaryPressed
                 : colors.primary
-            : variant === 'secondary'
-              ? pressed
-                ? colors.primarySoft
-                : 'transparent'
-              : pressed
-                ? colors.surface
-                : 'transparent';
+            : variant === 'warm'
+              ? isDisabled
+                ? colors.primaryDisabled
+                : pressed
+                  ? colors.warmPressed
+                  : colors.warm
+              : variant === 'danger'
+                ? isDisabled
+                  ? colors.primaryDisabled
+                  : colors.danger
+              : variant === 'secondary'
+                ? pressed
+                  ? colors.primarySoft
+                  : 'transparent'
+                : pressed
+                  ? colors.surface
+                  : 'transparent';
         return [
           styles.base,
           {
@@ -62,24 +76,26 @@ export function Button({
             backgroundColor: bg,
             borderWidth: variant === 'secondary' ? 1 : 0,
             borderColor: variant === 'secondary' ? colors.border : colors.primary,
-            boxShadow: shadows.none,
+            boxShadow: variant === 'warm' && !isDisabled ? shadows.warmGlow : shadows.none,
             transform: [{ scale: pressed ? 0.98 : 1 }],
+            // Red has no pressed token: dim it slightly instead.
+            ...(variant === 'danger' && pressed ? { opacity: 0.88 } : null),
             alignSelf: fullWidth ? 'stretch' : 'flex-start',
-            opacity: variant !== 'primary' && isDisabled ? 0.5 : 1,
+            opacity: (variant === 'secondary' || variant === 'ghost') && isDisabled ? 0.5 : 1,
           },
         ];
       }}
       {...rest}
     >
       {loading ? (
-        <ActivityIndicator color={variant === 'primary' ? colors.onPrimary : colors.primary} />
+        <ActivityIndicator color={variant === 'primary' || variant === 'danger' ? colors.onPrimary : variant === 'warm' ? colors.onWarm : colors.primary} />
       ) : (
         <View style={[styles.row, { gap: spacing.sm }]}>
           {icon}
           <AppText
             variant="bodyStrong"
-            tone={variant === 'primary' ? (isDisabled ? 'faint' : 'onPrimary') : 'primary'}
-            style={{ fontFamily: typography.bodyStrong.fontFamily, fontSize: 16 }}
+            tone={variant === 'primary' || variant === 'warm' || variant === 'danger' ? (isDisabled ? 'faint' : 'onPrimary') : 'primary'}
+            style={[{ fontFamily: typography.bodyStrong.fontFamily }, variant === 'warm' && !isDisabled ? { color: colors.onWarm } : null]}
           >
             {label}
           </AppText>

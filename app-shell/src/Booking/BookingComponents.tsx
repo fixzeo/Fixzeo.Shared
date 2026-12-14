@@ -1,10 +1,10 @@
 import type { Booking } from '@fixzeo/api-client';
 import { useLanguage, useTranslation } from '@fixzeo/i18n';
 import { formatRupees, type CaseStatus, type Trade } from '@fixzeo/shared';
-import { AppText, ServiceArt, useTheme, type Theme } from '@fixzeo/ui';
+import { AppText, Card, ServiceArt, StatusPill, useTheme, type PillTone, type Theme } from '@fixzeo/ui';
 import { CalendarDays, ChevronRight, Minus, Plus, Zap } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { formatBookedAt, formatSlotTime, getLocalizedText } from './BookingFormatters';
 
@@ -23,19 +23,17 @@ export function useTradeTint(trade: Trade) {
 }
 
 /**
- * The trade's illustration on its category tint (rounded square, or a circle with `round`); `filled` marks it selected.
+ * The trade's illustration on its category tint (rounded square, or a circle with `round`).
  * `navy` shows the trade's single bold object on a brand-navy tile instead of its scene.
  */
 export function TradeIcon({
   trade,
   size = 48,
-  filled = false,
   round = false,
   navy = false,
 }: {
   trade: Trade;
   size?: number;
-  filled?: boolean;
   round?: boolean;
   navy?: boolean;
 }) {
@@ -50,9 +48,7 @@ export function TradeIcon({
           height: size,
           borderRadius: round ? size / 2 : Math.round(size * 0.28),
           overflow: 'hidden',
-          backgroundColor: navy ? colors.primary : filled ? colors.primarySoft : tint.bg,
-          borderWidth: filled ? 2 : 0,
-          borderColor: colors.primary,
+          backgroundColor: navy ? colors.primary : tint.bg,
         },
       ]}
     >
@@ -61,59 +57,17 @@ export function TradeIcon({
   );
 }
 
-/** White rounded panel with a hairline border and a soft shadow. Pressable when onPress is set. */
-export function Card({
-  children,
-  onPress,
-  accessibilityLabel,
-  style,
-}: {
-  children: ReactNode;
-  onPress?: () => void;
-  accessibilityLabel?: string;
-  style?: StyleProp<ViewStyle>;
-}) {
-  const { colors, radius, spacing, shadows } = useTheme();
-  const base: ViewStyle = {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    boxShadow: shadows.card,
-  };
-  if (!onPress) return <View style={[base, style]}>{children}</View>;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      onPress={onPress}
-      style={({ pressed }) => [base, pressed && { backgroundColor: colors.surfaceRaised }, style]}
-    >
-      {children}
-    </Pressable>
-  );
-}
-
-const STATUS_TONE: Partial<Record<CaseStatus, 'success' | 'danger' | 'muted'>> = {
+const STATUS_TONE: Partial<Record<CaseStatus, PillTone>> = {
   completed: 'success',
-  closed: 'muted',
-  lost: 'muted',
+  closed: 'neutral',
+  lost: 'neutral',
   cancelled: 'danger',
 };
 
+/** A booking's status as a pill: green when done, red when cancelled, blue while it is going on. */
 export function BookingStatusChip({ status }: { status: CaseStatus }) {
   const { t } = useTranslation();
-  const { colors, radius } = useTheme();
-  const tone = STATUS_TONE[status];
-  const bg = tone === 'success' ? colors.successSoft : tone === 'danger' ? colors.dangerSoft : tone === 'muted' ? colors.surfaceRaised : colors.primarySoft;
-  return (
-    <View style={[styles.chip, { backgroundColor: bg, borderRadius: radius.pill }]}>
-      <AppText variant="label" tone={tone ?? 'primary'}>
-        {t(`bookings.status.${status}`)}
-      </AppText>
-    </View>
-  );
+  return <StatusPill tone={STATUS_TONE[status] ?? 'info'} label={t(`bookings.status.${status}`)} />;
 }
 
 /** − 1 + control; shows a single "Add" button when the quantity is 0. */
@@ -140,15 +94,13 @@ export function QuantityStepper({
         style={({ pressed }) => [
           styles.addButton,
           {
-            borderRadius: radius.sm,
-            borderWidth: 1.5,
-            borderColor: colors.primary,
-            backgroundColor: pressed ? colors.primarySoft : colors.surface,
+            borderRadius: radius.md,
+            backgroundColor: pressed ? colors.primaryPressed : colors.primary,
             paddingHorizontal: spacing.lg,
           },
         ]}
       >
-        <AppText variant="bodyStrong" tone="primary">
+        <AppText variant="bodyStrong" tone="onPrimary">
           {t('book.services.add')}
         </AppText>
       </Pressable>
@@ -191,7 +143,17 @@ export function BookingCard({ booking, onPress }: { booking: Booking; onPress: (
         ? getLocalizedText(first.name, language) + (booking.items.length > 1 ? ` +${booking.items.length - 1}` : '')
         : t('bookings.diagnosisVisit');
   return (
-    <Card onPress={onPress} accessibilityLabel={`${t(`trades.${booking.trade}`)}: ${what}`}>
+    <Card
+      onPress={onPress}
+      accessibilityLabel={[
+        `${t(`trades.${booking.trade}`)}: ${what}`,
+        booking.slotStart ? formatSlotTime(booking.slotStart, t) : null,
+        t(`bookings.status.${booking.status}`),
+        booking.estimatePaise != null ? formatRupees(booking.estimatePaise) : null,
+      ]
+        .filter(Boolean)
+        .join(', ')}
+    >
       <View style={[styles.row, { gap: spacing.md }]}>
         <TradeIcon trade={booking.trade} size={44} />
         <View style={{ flex: 1, gap: 2 }}>
@@ -231,8 +193,6 @@ export function BookingCard({ booking, onPress }: { booking: Booking; onPress: (
 const styles = StyleSheet.create({
   iconCircle: { alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center' },
-  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  chip: { paddingHorizontal: 10, paddingVertical: 2, alignSelf: 'flex-start' },
   addButton: { minHeight: 38, minWidth: 88, alignItems: 'center', justifyContent: 'center' },
   stepper: { flexDirection: 'row', alignItems: 'center', minHeight: 38, minWidth: 88 },
   stepButton: { width: 34, height: 38, alignItems: 'center', justifyContent: 'center' },

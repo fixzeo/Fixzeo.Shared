@@ -16,9 +16,18 @@ export const englishStrings = {
   welcome: {
     customer: {
       cta: 'Get started',
+      titleBefore: 'Har ghar ka ',
+      titleAccent: 'expert',
+      titleAfter: ', at your door.',
+      body: 'Electricians, plumbers and carpenters in Hyderabad. Fixed prices, no surprises.',
+      promisePrice: 'Fixed prices before work starts',
     },
     pro: {
       cta: 'Login / Join',
+      titleBefore: 'Get ',
+      titleAccent: 'work',
+      titleAfter: ' near you.',
+      body: 'See what you will earn before you accept a job.',
     },
     haveAccount: 'I already have an account',
     terms: 'By continuing, you agree to our Terms of Service and Privacy Policy.',
@@ -184,7 +193,8 @@ export const englishStrings = {
     noneYet: 'No expert is free right now. Keep waiting or cancel for free.',
     acceptedTitle: 'Expert assigned',
     level: 'Level {{level}} expert',
-    jobsDone: '{{count}} jobs done',
+    jobsDone_one: '{{count}} job done',
+    jobsDone_other: '{{count}} jobs done',
     code: 'Start code',
     codeHelp: 'Share this code only when the expert is at your door and ready to start.',
     steps: {
@@ -214,6 +224,7 @@ export const englishStrings = {
   book: {
     services: {
       subtitle: 'Fixed labour prices. If parts are needed, you buy them at shop price.',
+      fixedPrice: 'Fixed price',
       add: 'Add',
       increase: 'Add one more {{name}}',
       decrease: 'Remove one {{name}}',
@@ -511,9 +522,11 @@ export const englishStrings = {
     goOffline: 'Go offline',
     newJob: 'New job',
     earning: 'You earn {{amount}}',
+    earnLabel: 'You earn',
     accept: 'Accept',
     decline: 'Decline',
     secondsLeft: '{{seconds}}s',
+    minutesLeft: '{{minutes}} min {{seconds}}s left',
     whenNow: 'Now',
     currentJob: 'Current job',
     bookedJob: 'Booked job',

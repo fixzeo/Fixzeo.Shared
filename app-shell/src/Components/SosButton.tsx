@@ -1,7 +1,7 @@
 import type { DeviceLocation } from '@fixzeo/api-client';
 import { useTranslation } from '@fixzeo/i18n';
 import { AppText, useTheme } from '@fixzeo/ui';
-import { Phone, ShieldAlert, Siren } from 'lucide-react-native';
+import { Phone, ShieldAlert, Siren, TriangleAlert } from 'lucide-react-native';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Linking, Modal, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -14,8 +14,9 @@ const HOLD_MS = 3000;
 /**
  * SOS for a live job. Hold for 3 seconds (a tap does nothing, so it never fires from a pocket);
  * screen readers open it directly. The sheet puts "Call 112" first, then alerting the safety team.
+ * `compact` is a small pill for a card corner: the "hold for 3 seconds" hint shows after a short tap.
  */
-export function SosButton({ onRaise }: { onRaise: (where: DeviceLocation | null) => Promise<string> }) {
+export function SosButton({ onRaise, compact = false }: { onRaise: (where: DeviceLocation | null) => Promise<string>; compact?: boolean }) {
   const { t } = useTranslation();
   const { colors, spacing, radius } = useTheme();
   const progress = useSharedValue(0);
@@ -25,10 +26,17 @@ export function SosButton({ onRaise }: { onRaise: (where: DeviceLocation | null)
   const [busy, setBusy] = useState(false);
   const [alerted, setAlerted] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Compact only: a tap shorter than the hold shows the hint for a few seconds.
+  const [hint, setHint] = useState(false);
 
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
   }, []);
+  useEffect(() => {
+    if (!hint) return;
+    const shown = setTimeout(() => setHint(false), 4000);
+    return () => clearTimeout(shown);
+  }, [hint]);
 
   const fill = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
 
@@ -44,7 +52,10 @@ export function SosButton({ onRaise }: { onRaise: (where: DeviceLocation | null)
   }
 
   function endHold() {
-    if (timer.current) clearTimeout(timer.current);
+    if (timer.current) {
+      clearTimeout(timer.current);
+      if (compact) setHint(true);
+    }
     timer.current = null;
     setHolding(false);
     cancelAnimation(progress);
@@ -66,7 +77,7 @@ export function SosButton({ onRaise }: { onRaise: (where: DeviceLocation | null)
   }
 
   return (
-    <View style={{ gap: spacing.xs }}>
+    <View style={{ gap: spacing.xs, alignItems: compact ? 'flex-end' : 'center' }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t('safety.sos')}
@@ -75,20 +86,34 @@ export function SosButton({ onRaise }: { onRaise: (where: DeviceLocation | null)
         onAccessibilityAction={() => setOpen(true)}
         onPressIn={startHold}
         onPressOut={endHold}
-        style={[styles.hold, { borderRadius: radius.lg, borderColor: colors.danger, backgroundColor: colors.dangerSoft }]}
+        hitSlop={compact ? 6 : undefined}
+        style={
+          compact
+            ? [styles.pill, { borderRadius: radius.md, backgroundColor: colors.danger, gap: spacing.xs }]
+            : [styles.hold, { borderRadius: radius.md, backgroundColor: colors.danger }]
+        }
       >
-        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.danger, opacity: 0.25 }, fill]} />
-        <Siren color={colors.danger} size={20} />
-        <AppText variant="bodyStrong" style={{ color: colors.danger }}>
-          {holding ? t('safety.holding') : t('safety.sos')}
+        {/* While held, a darker band fills from the left over 3 seconds. */}
+        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.28)' }, fill]} />
+        {compact ? <TriangleAlert color={colors.onInk} size={16} /> : <Siren color={colors.onInk} size={18} />}
+        <AppText variant={compact ? 'label' : 'bodyStrong'} style={{ color: colors.onInk }}>
+          {holding && !compact ? t('safety.holding') : t('safety.sos')}
         </AppText>
       </Pressable>
-      <AppText variant="caption" tone="muted" align="center">
-        {t('safety.holdHint')}
-      </AppText>
+      {!compact || hint || holding ? (
+        <AppText
+          variant="caption"
+          tone={compact ? 'danger' : 'muted'}
+          align={compact ? 'right' : 'center'}
+          accessibilityLiveRegion={compact ? 'polite' : undefined}
+          style={compact ? { maxWidth: 220 } : undefined}
+        >
+          {holding && compact ? t('safety.holding') : t('safety.holdHint')}
+        </AppText>
+      ) : null}
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <View style={[styles.scrim, { padding: spacing.lg }]}>
+        <View style={[styles.scrim, { padding: spacing.lg, backgroundColor: colors.overlay }]}>
           <View style={{ backgroundColor: colors.background, borderRadius: radius.xl, padding: spacing.lg, gap: spacing.md }}>
             <AppText variant="heading" accessibilityRole="header">
               {t('safety.sheetTitle')}
@@ -118,7 +143,7 @@ export function SosButton({ onRaise }: { onRaise: (where: DeviceLocation | null)
                 {error}
               </AppText>
             ) : null}
-            <Pressable accessibilityRole="button" onPress={() => setOpen(false)} style={{ alignSelf: 'center', padding: spacing.sm }}>
+            <Pressable accessibilityRole="button" onPress={() => setOpen(false)} style={{ alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.lg }}>
               <AppText variant="bodyStrong" tone="muted">
                 {t('safety.close')}
               </AppText>
@@ -179,15 +204,17 @@ function SheetAction({
 
 const styles = StyleSheet.create({
   hold: {
-    minHeight: 52,
-    borderWidth: 1.5,
+    minHeight: 44,
+    minWidth: 160,
+    paddingHorizontal: 28,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
     overflow: 'hidden',
   },
-  scrim: { flex: 1, justifyContent: 'center', backgroundColor: 'rgba(14,26,46,0.55)' },
+  pill: { minHeight: 34, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', overflow: 'hidden' },
+  scrim: { flex: 1, justifyContent: 'center' },
   action: { flexDirection: 'row', alignItems: 'center' },
   actionIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 });

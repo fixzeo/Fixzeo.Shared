@@ -2,10 +2,12 @@ import { useAuth } from '@fixzeo/api-client';
 import { useTranslation } from '@fixzeo/i18n';
 import { isValidIndianMobile } from '@fixzeo/shared';
 import { AppText, Button, Screen, TextField, useTheme } from '@fixzeo/ui';
+import { Smartphone } from 'lucide-react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { AuthBadge } from '../Components/AuthBadge';
 import { TopBar } from '../Components/TopBar';
 import { getAuthErrorMessageKey } from '../Errors/ErrorMessageKeys';
 
@@ -58,6 +60,7 @@ export function PhoneScreen() {
           marginBottom: spacing.xl,
         }}
       >
+        <AuthBadge icon={Smartphone} />
         <AppText variant="title" accessibilityRole="header">
           {t(mode === 'signup' ? 'auth.phone.titleSignup' : mode === 'login' ? 'auth.phone.titleLogin' : 'auth.phone.title')}
         </AppText>
@@ -82,7 +85,7 @@ export function PhoneScreen() {
           onSubmitEditing={submit}
           error={error}
         />
-        <Button size="large" label={t('auth.phone.cta')} loading={loading} disabled={digits.length !== 10} onPress={submit} />
+        <Button variant="warm" size="large" label={t('auth.phone.cta')} loading={loading} disabled={digits.length !== 10} onPress={submit} />
       </View>
     </Screen>
   );

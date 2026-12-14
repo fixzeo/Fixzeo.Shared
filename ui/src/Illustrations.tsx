@@ -2,9 +2,8 @@
  * Flat vector illustrations drawn in the theme colours (forest, soft sage, cream).
  * Each takes a width; height follows the art's aspect ratio. Decorative: hidden from screen readers.
  */
-import { fonts } from '@fixzeo/ui-tokens';
 import { Platform } from 'react-native';
-import Svg, { Circle, G, Path, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 import { useTheme } from './Theme';
 
@@ -18,39 +17,6 @@ const hidden =
     ? ({ 'aria-hidden': true } as const)
     : ({ accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const);
 
-/** House with a wrench and sparkles. */
-export function HomeFixArt({ width = 150 }: ArtProps) {
-  const { colors } = useTheme();
-  return (
-    <Svg width={width} height={width * 0.8} viewBox="0 0 150 120" {...hidden}>
-      <Circle cx={80} cy={64} r={50} fill={colors.surface} opacity={0.12} />
-      <Circle cx={80} cy={64} r={36} fill={colors.surface} opacity={0.1} />
-      {/* house */}
-      <Path d="M38 62 L78 30 L118 62 Z" fill={colors.surface} />
-      <Rect x={46} y={60} width={64} height={46} rx={4} fill={colors.surface} />
-      <Rect x={46} y={60} width={64} height={8} fill={colors.primarySoft} />
-      <Rect x={70} y={78} width={18} height={28} rx={3} fill={colors.primary} />
-      <Circle cx={84} cy={93} r={1.8} fill={colors.accent} />
-      <Rect x={54} y={74} width={12} height={12} rx={2} fill={colors.primarySoft} />
-      <Rect x={94} y={74} width={12} height={12} rx={2} fill={colors.primarySoft} />
-      <Rect x={98} y={36} width={8} height={16} rx={1.5} fill={colors.surface} />
-      {/* wrench */}
-      <G transform="rotate(-35 118 92)">
-        <Rect x={112} y={70} width={10} height={40} rx={5} fill={colors.accent} />
-        <Path
-          d="M117 58 a12 12 0 1 0 0.1 0 Z M117 63 l-4 0 l0 9 l8 0 l0 -9 Z"
-          fill={colors.accent}
-          fillRule="evenodd"
-        />
-      </G>
-      {/* sparkles */}
-      <Path d="M28 34 l3 7 l7 3 l-7 3 l-3 7 l-3 -7 l-7 -3 l7 -3 Z" fill={colors.accent} />
-      <Path d="M132 20 l2 4.5 l4.5 2 l-4.5 2 l-2 4.5 l-2 -4.5 l-4.5 -2 l4.5 -2 Z" fill={colors.surface} />
-      <Circle cx={22} cy={86} r={3} fill={colors.surface} opacity={0.7} />
-    </Svg>
-  );
-}
-
 /** Magnifier over a water drop and a crack: "tell us the problem". */
 export function DiagnoseArt({ width = 96 }: ArtProps) {
   const { colors } = useTheme();
@@ -63,26 +29,6 @@ export function DiagnoseArt({ width = 96 }: ArtProps) {
       <Circle cx={45} cy={52} r={2.2} fill={colors.surface} opacity={0.8} />
       <Circle cx={60} cy={60} r={14} fill="none" stroke={colors.accent} strokeWidth={5} />
       <Rect x={68} y={70} width={7} height={18} rx={3.5} fill={colors.accent} transform="rotate(-45 71.5 79)" />
-    </Svg>
-  );
-}
-
-/** Speech bubbles with "A" and "अ" for the language screen. */
-export function LanguageArt({ width = 180 }: ArtProps) {
-  const { colors } = useTheme();
-  return (
-    <Svg width={width} height={width * 0.75} viewBox="0 0 160 120" {...hidden}>
-      <Circle cx={80} cy={60} r={56} fill={colors.primarySoft} />
-      <Path d="M24 28 h60 a10 10 0 0 1 10 10 v30 a10 10 0 0 1 -10 10 h-36 l-14 12 v-12 h-10 a10 10 0 0 1 -10 -10 v-30 a10 10 0 0 1 10 -10 Z" fill={colors.primary} />
-      <SvgText x={54} y={64} fontSize={30} fontFamily={fonts.title[800]} fill={colors.surface} textAnchor="middle">
-        A
-      </SvgText>
-      <Path d="M136 46 h-52 a10 10 0 0 0 -10 10 v28 a10 10 0 0 0 10 10 h32 l14 12 v-12 h6 a10 10 0 0 0 10 -10 v-28 a10 10 0 0 0 -10 -10 Z" fill={colors.surface} stroke={colors.primary} strokeWidth={2.5} />
-      <SvgText x={108} y={81} fontSize={28} fontFamily={fonts.title[700]} fill={colors.primary} textAnchor="middle">
-        अ
-      </SvgText>
-      <Circle cx={140} cy={24} r={5} fill={colors.accent} />
-      <Circle cx={22} cy={100} r={4} fill={colors.accent} opacity={0.7} />
     </Svg>
   );
 }
