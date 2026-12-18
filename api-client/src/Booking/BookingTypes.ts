@@ -22,6 +22,8 @@ export interface CatalogService {
   category: ServiceCategory | null;
   /** Labour price for the customer's city tier, integer paise. */
   pricePaise: number;
+  /** A long job: the customer books a survey visit and the price comes from the expert's quote. */
+  surveyFirst: boolean;
 }
 
 export interface ServiceCategory {
@@ -80,16 +82,65 @@ export interface Booking {
   items: BookingItem[];
   /** The expert's quote after an inspection visit, or null before one is sent. */
   quote: Quote | null;
+  /** The visit ended with advice only: no work, only the visit fee. The expert's words are in adviceNote. */
+  adviceOnly: boolean;
+  adviceNote: string | null;
+  /** The bill as paid (cash for now), or null while it is unpaid. */
+  payment: BookingPayment | null;
+  /** The customer's rating of the expert, or null before one. */
+  rating: JobRating | null;
+  /** "Report a problem" claims on this booking, newest first. */
+  claims: WarrantyClaim[];
 }
 
 /** Priced work the expert proposes after inspecting. Approving it waives the visit fee. */
 export interface Quote {
   items: BookingItem[];
+  /** Parts on the quote, priced from the parts list. */
+  parts: QuotePartLine[];
+  /** The part of totalPaise that is parts (the rest is labour). */
+  partsTotalPaise: number;
   totalPaise: number;
   note: string | null;
   quotedAt: string;
   /** When the customer approved or declined; null while waiting. */
   decidedAt: string | null;
+}
+
+export interface QuotePartLine {
+  partId: string;
+  name: LocalText;
+  quantity: number;
+  unitPricePaise: number;
+}
+
+export interface BookingPayment {
+  status: 'created' | 'captured' | 'held' | 'released' | 'refunded' | 'disputed';
+  method: 'cash' | 'online';
+  totalPaise: number;
+  collectedAt: string | null;
+}
+
+/** What a customer can say about an expert; the first five go with 4-5 stars, the rest with fewer. */
+export const GOOD_RATING_TAGS = ['on_time', 'polite', 'clean_work', 'explained_well', 'fair_price'] as const;
+export const BAD_RATING_TAGS = ['late', 'rude', 'messy', 'overcharged'] as const;
+export type RatingTag = (typeof GOOD_RATING_TAGS)[number] | (typeof BAD_RATING_TAGS)[number];
+
+export interface JobRating {
+  stars: number;
+  tags: string[];
+  comment: string | null;
+}
+
+export type ClaimStatus = 'open' | 'in_progress' | 'resolved' | 'rejected';
+
+/** "Report a problem": the customer says finished work failed inside its guarantee. */
+export interface WarrantyClaim {
+  id: string;
+  status: ClaimStatus;
+  description: string;
+  resolutionNote: string | null;
+  createdAt: string;
 }
 
 export type BookingErrorCode =
@@ -142,6 +193,12 @@ export type BookingErrorCode =
   | 'job_was_given'
   | 'already_on_job'
   | 'wrong_trade'
+  | 'invalid_rating'
+  | 'already_rated'
+  | 'invalid_claim'
+  | 'guarantee_expired'
+  | 'claim_open'
+  | 'not_allowed_for_quick_fix'
   | 'network'
   | 'not_configured'
   | 'unknown';
@@ -196,6 +253,12 @@ const SERVER_CODES: readonly BookingErrorCode[] = [
   'job_was_given',
   'already_on_job',
   'wrong_trade',
+  'invalid_rating',
+  'already_rated',
+  'invalid_claim',
+  'guarantee_expired',
+  'claim_open',
+  'not_allowed_for_quick_fix',
 ];
 
 export class BookingError extends Error {
@@ -247,6 +310,12 @@ export interface BookingClient {
   liveLocation(jobId: string): Promise<LiveLocation | null>;
   /** Pin one of the customer's homes on the map (used when an older address has no pin). */
   pinHome(homeId: string, where: GeoPoint): Promise<void>;
+  /** Rate the expert after the work: 1-5 stars, up to 4 tags, a short comment. One rating per booking. */
+  rateJob(caseId: string, stars: number, tags: string[], comment: string | null): Promise<void>;
+  /** Report a problem with finished work inside its guarantee. Returns the claim id. */
+  reportProblem(caseId: string, description: string): Promise<string>;
+  /** Alert an expert who worked for this customer before, first and alone for a short window. False when he cannot be asked: normal matching goes on. */
+  offerToPreferredPro(caseId: string, proId: string): Promise<boolean>;
 }
 
 export interface LiveLocation {
@@ -274,7 +343,7 @@ export interface LiveStatus {
   /** 4-digit code the customer gives the pro at the door; shown until work starts. */
   startCode: string | null;
   /** photoUrl: the pro's approved photo (short-lived link), or null. verified: every check passed. */
-  pro: { name: string; level: number; jobsDone: number; photoUrl: string | null; verified: boolean } | null;
+  pro: { id: string; name: string; level: number; jobsDone: number; photoUrl: string | null; verified: boolean; ratingAvg: number | null; ratingCount: number } | null;
   times: Partial<Record<'accepted' | 'en_route' | 'arrived' | 'started' | 'work_done', string>>;
   /** 1 for the first visit; 2+ when the job runs over more days. Times above are for this visit. */
   visitNo: number;
@@ -388,8 +457,10 @@ export interface ProJob {
   customerName: string;
   address: string;
   items: OfferItem[];
-  /** The quote sent for this job, or null. */
-  quote: { items: QuoteLine[]; totalPaise: number; note: string | null } | null;
+  /** The quote sent for this job, or null. totalPaise is labour plus parts. */
+  quote: { items: QuoteLine[]; parts: QuotePartLine[]; partsTotalPaise: number; totalPaise: number; note: string | null } | null;
+  /** The visit ended with advice only. */
+  adviceOnly: boolean;
   /** 1 for the first visit; 2+ on later days. For a later day, slotStart is that visit's slot. */
   visitNo: number;
   /** The latest request for another day on this visit, if it is waiting or was declined. */
@@ -518,6 +589,64 @@ export interface QuoteLineInput {
   unitPricePaise: number;
 }
 
+/** A part the pro may put on a quote; the price is fixed by the parts list. */
+export interface PartOption {
+  partId: string;
+  code: string;
+  name: LocalText;
+  pricePaise: number;
+  guaranteeDays: number;
+}
+
+export interface QuotePartInput {
+  partId: string;
+  quantity: number;
+}
+
+/** What the server recorded when the pro said the customer paid in cash. */
+export interface PaymentReceipt {
+  method: 'cash' | 'online';
+  totalPaise: number;
+  labourPaise: number;
+  partsPaise: number;
+  /** The pro's share: 80% of labour plus all of the parts. */
+  proPaise: number;
+  fixzeoPaise: number;
+}
+
+/** A finished job with no payment recorded yet. */
+export interface UnpaidJob {
+  jobId: string;
+  title: string;
+  trade: Trade;
+  totalPaise: number;
+  doneAt: string | null;
+}
+
+export interface EarningLine {
+  jobId: string;
+  title: string;
+  trade: Trade;
+  method: 'cash' | 'online';
+  totalPaise: number;
+  proPaise: number;
+  partsPaise: number;
+  at: string;
+}
+
+export interface ProEarnings {
+  /** The pro's share of payments in the last 7 days, and all time. */
+  weekPaise: number;
+  totalPaise: number;
+  jobsPaid: number;
+  /** Fixzeo's share of cash jobs the pro still has to settle with Fixzeo. */
+  cashToSettlePaise: number;
+  ratingAvg: number | null;
+  ratingCount: number;
+  unpaid: UnpaidJob[];
+  recent: EarningLine[];
+}
+
 export interface ProClient {
   /** Null when the person has not applied as a pro. */
   getProfile(): Promise<ProProfile | null>;
@@ -531,8 +660,16 @@ export interface ProClient {
   advance(jobId: string, to: 'en_route' | 'arrived' | 'started' | 'work_done', code?: string): Promise<void>;
   /** Services allowed on this job's quote. */
   quoteOptions(jobId: string): Promise<QuoteOption[]>;
-  /** Send or revise the quote; the customer must approve it before the work can be marked done. */
-  submitQuote(jobId: string, items: QuoteLineInput[], note: string | null): Promise<void>;
+  /** Parts the pro may put on this job's quote, at the list price. */
+  quoteParts(jobId: string): Promise<PartOption[]>;
+  /** Send or revise the quote (labour lines plus parts); the customer must approve it before the work can be marked done. */
+  submitQuote(jobId: string, items: QuoteLineInput[], note: string | null, parts?: QuotePartInput[]): Promise<void>;
+  /** End an inspection visit with advice only: nothing to fix, the customer pays the visit fee. */
+  submitAdvice(jobId: string, note: string): Promise<void>;
+  /** Record that the customer paid the bill in cash. Safe to repeat. */
+  collectCash(jobId: string): Promise<PaymentReceipt>;
+  /** Earnings, cash to settle, unpaid jobs and the pro's rating. */
+  earnings(): Promise<ProEarnings>;
   /** Ask the Fixzeo safety team for help on this job (see BookingClient.raiseSos). */
   raiseSos(jobId: string, where: DeviceLocation | null): Promise<string>;
   /** Share the phone's position while on an accepted or on-the-way job; ignored at other times. */

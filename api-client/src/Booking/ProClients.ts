@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { isBookableSlot, type CaseStatus, type JobType, type Trade } from '@fixzeo/shared';
+import { isBookableSlot, splitLabour, type CaseStatus, type JobType, type Trade } from '@fixzeo/shared';
 
 import type { KeyValueStorage, Session } from '../Auth/AuthTypes';
 import { getDevCatalog } from './DevCatalog';
@@ -15,9 +15,13 @@ import {
   type OfferItem,
   type ProClient,
   type ProJob,
+  type PartOption,
+  type PaymentReceipt,
   type PhotoFile,
+  type ProEarnings,
   type ProProfile,
   type QuoteOption,
+  type QuotePartLine,
   type ExtensionReason,
   type VerificationCheck,
   type VerificationCheckType,
@@ -137,6 +141,8 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
         quote_total_paise: number | null;
         quote_note: string | null;
         quote: (RawItem & { service_id: string; unit_price_paise: number })[];
+        quote_parts: (RawItem & { part_id: string; unit_price_paise: number })[] | null;
+        advice_only: boolean;
         visit_no: number;
         extension: { id: string; status: 'pending' | 'declined'; slot_start: string } | null;
         handover: { done: string; left: string } | null;
@@ -172,8 +178,16 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
                   quantity: q.quantity,
                   unitPricePaise: q.unit_price_paise,
                 })),
+                parts: (j.quote_parts ?? []).map<QuotePartLine>((p) => ({
+                  partId: p.part_id,
+                  name: { en: p.name_en, hi: p.name_hi },
+                  quantity: p.quantity,
+                  unitPricePaise: p.unit_price_paise,
+                })),
+                partsTotalPaise: (j.quote_parts ?? []).reduce((sum, p) => sum + p.unit_price_paise * p.quantity, 0),
               }
             : null,
+        adviceOnly: !!j.advice_only,
         visitNo: j.visit_no ?? 1,
         extension: j.extension ? { id: j.extension.id, status: j.extension.status, slotStart: j.extension.slot_start } : null,
         handover: j.handover,
@@ -216,14 +230,78 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
       }));
     },
 
-    async submitQuote(jobId, items, note) {
+    async quoteParts(jobId) {
+      const raw = (await run(supabase.rpc('pro_quote_parts', { p_job_id: jobId }))) as {
+        part_id: string;
+        code: string;
+        name_en: string;
+        name_hi: string;
+        price_paise: number;
+        guarantee_days: number;
+      }[];
+      return (raw ?? []).map<PartOption>((p) => ({
+        partId: p.part_id,
+        code: p.code,
+        name: { en: p.name_en, hi: p.name_hi },
+        pricePaise: p.price_paise,
+        guaranteeDays: p.guarantee_days,
+      }));
+    },
+
+    async submitQuote(jobId, items, note, parts = []) {
       await run(
         supabase.rpc('submit_quote', {
           p_job_id: jobId,
           p_items: items.map((i) => ({ service_id: i.serviceId, quantity: i.quantity, unit_price_paise: i.unitPricePaise })),
           p_note: note,
+          p_parts: parts.map((p) => ({ part_id: p.partId, quantity: p.quantity })),
         }),
       );
+    },
+    async submitAdvice(jobId, note) {
+      await run(supabase.rpc('submit_advice', { p_job_id: jobId, p_note: note }));
+    },
+    async collectCash(jobId) {
+      const r = (await run(supabase.rpc('collect_cash', { p_job_id: jobId }))) as {
+        method: PaymentReceipt['method'];
+        total_paise: number;
+        labour_paise: number;
+        parts_paise: number;
+        pro_paise: number;
+        fixzeo_paise: number;
+      };
+      return { method: r.method, totalPaise: r.total_paise, labourPaise: r.labour_paise, partsPaise: r.parts_paise, proPaise: r.pro_paise, fixzeoPaise: r.fixzeo_paise };
+    },
+    async earnings() {
+      const e = (await run(supabase.rpc('pro_earnings'))) as {
+        week_paise: number;
+        total_paise: number;
+        jobs_paid: number;
+        cash_to_settle_paise: number;
+        rating_avg: number | string | null;
+        rating_count: number;
+        unpaid: { job_id: string; title: string; trade: Trade; total_paise: number; done_at: string | null }[];
+        recent: { job_id: string; title: string; trade: Trade; method: 'cash' | 'online'; total_paise: number; pro_paise: number; parts_paise: number; at: string }[];
+      };
+      return {
+        weekPaise: e.week_paise,
+        totalPaise: e.total_paise,
+        jobsPaid: e.jobs_paid,
+        cashToSettlePaise: e.cash_to_settle_paise,
+        ratingAvg: e.rating_avg == null ? null : Number(e.rating_avg),
+        ratingCount: e.rating_count ?? 0,
+        unpaid: (e.unpaid ?? []).map((u) => ({ jobId: u.job_id, title: u.title, trade: u.trade, totalPaise: u.total_paise, doneAt: u.done_at })),
+        recent: (e.recent ?? []).map((r) => ({
+          jobId: r.job_id,
+          title: r.title,
+          trade: r.trade,
+          method: r.method,
+          totalPaise: r.total_paise,
+          proPaise: r.pro_paise,
+          partsPaise: r.parts_paise,
+          at: r.at,
+        })),
+      } satisfies ProEarnings;
     },
     async raiseSos(jobId, where) {
       return run(
@@ -452,6 +530,34 @@ const OFFER_WINDOW_MS = 45_000;
 const QUOTE_APPROVED_AFTER_MS = 6000;
 const APPROVE_AFTER_MS = 10_000;
 const QUOTE_MAX_FACTOR = 2;
+const QUOTE_MAX_FACTOR_SURVEY = 5;
+/** A small parts list for the demo (the server has a longer one per city tier). */
+const DEV_PARTS: (PartOption & { trade: Trade })[] = [
+  { trade: 'electrical', partId: 'dev-p-capacitor', code: 'el_p_fan_capacitor', name: { en: 'Fan capacitor', hi: 'पंखे का कैपेसिटर' }, pricePaise: 6000, guaranteeDays: 90 },
+  { trade: 'electrical', partId: 'dev-p-mcb', code: 'el_p_mcb_16a', name: { en: 'MCB 16A (single pole)', hi: 'MCB 16A (सिंगल पोल)' }, pricePaise: 22000, guaranteeDays: 180 },
+  { trade: 'electrical', partId: 'dev-p-socket', code: 'el_p_socket_6a', name: { en: 'Socket (6A)', hi: 'सॉकेट (6A)' }, pricePaise: 5500, guaranteeDays: 90 },
+  { trade: 'plumbing', partId: 'dev-p-cartridge', code: 'pl_p_tap_cartridge', name: { en: 'Tap cartridge', hi: 'नल का कार्ट्रिज' }, pricePaise: 15000, guaranteeDays: 90 },
+  { trade: 'plumbing', partId: 'dev-p-float', code: 'pl_p_float_valve', name: { en: 'Float valve', hi: 'फ़्लोट वाल्व' }, pricePaise: 18000, guaranteeDays: 90 },
+  { trade: 'carpentry', partId: 'dev-p-hinge', code: 'cp_p_hinge_set', name: { en: 'Door hinge set', hi: 'दरवाज़े के कब्ज़े (सेट)' }, pricePaise: 13000, guaranteeDays: 90 },
+];
+interface DevDoneJob {
+  jobId: string;
+  title: string;
+  trade: Trade;
+  totalPaise: number;
+  partsPaise: number;
+  doneAt: string;
+}
+interface DevPayment {
+  jobId: string;
+  title: string;
+  trade: Trade;
+  totalPaise: number;
+  partsPaise: number;
+  proPaise: number;
+  fixzeoPaise: number;
+  at: string;
+}
 const MAX_VISIT_DAYS_AHEAD = 7;
 interface DevTeam {
   /** The team this pro leads. */
@@ -546,6 +652,7 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
         ? [{ name: { en: 'Fan repair (demo)', hi: 'पंखा ठीक करना (डेमो)' }, quantity: 1 }]
         : [{ name: { en: 'Diwali lights (demo)', hi: 'दिवाली लाइट (डेमो)' }, quantity: 1 }],
       quote: null,
+      adviceOnly: false,
       visitNo: 1,
       extension: null,
       handover: null,
@@ -695,7 +802,7 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
         name: sv.name,
         category: sv.category?.name ?? null,
         minPaise: sv.pricePaise,
-        maxPaise: sv.jobType === 'after_inspection' ? sv.pricePaise * QUOTE_MAX_FACTOR : sv.pricePaise,
+        maxPaise: sv.jobType === 'after_inspection' ? sv.pricePaise * (sv.surveyFirst ? QUOTE_MAX_FACTOR_SURVEY : QUOTE_MAX_FACTOR) : sv.pricePaise,
       }));
   }
   /** A demo job of this pro that is on the move (SOS and requests for another day need one). */
@@ -703,6 +810,29 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
     const dev = jobs.find((d) => d.job.jobId === jobId && !d.transferredTo);
     if (!dev || !statuses.includes(dev.job.status)) throw new BookingError('not_found');
     return dev;
+  }
+
+  async function readDone(): Promise<DevDoneJob[]> {
+    const raw = await storage.getItem(`${await key()}.doneJobs`);
+    return raw ? (JSON.parse(raw) as DevDoneJob[]) : [];
+  }
+  async function readPayments(): Promise<DevPayment[]> {
+    const raw = await storage.getItem(`${await key()}.payments`);
+    return raw ? (JSON.parse(raw) as DevPayment[]) : [];
+  }
+  /** A finished demo job: what the bill is, so the cash can be recorded after the job left the list. */
+  async function rememberDone(job: ProJob) {
+    const partsPaise = job.quote?.partsTotalPaise ?? 0;
+    const totalPaise = job.quote?.totalPaise ?? job.estimatePaise ?? 0;
+    const done: DevDoneJob = {
+      jobId: job.jobId,
+      title: job.items[0]?.name.en ?? 'Job',
+      trade: job.trade,
+      totalPaise,
+      partsPaise,
+      doneAt: new Date().toISOString(),
+    };
+    await storage.setItem(`${await key()}.doneJobs`, JSON.stringify([done, ...(await readDone()).filter((d) => d.jobId !== job.jobId)]));
   }
 
   return {
@@ -757,6 +887,7 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
       if (to === 'work_done' && inspection && dev.job.caseStatus !== 'approved') throw new BookingError('quote_not_approved');
       if (to === 'work_done') {
         await writeJobs(jobs.filter((d) => d !== dev));
+        await rememberDone(dev.job);
         return;
       }
       dev.job.status = to;
@@ -767,8 +898,12 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
     async quoteOptions(jobId) {
       return quoteOptionsFor(ownJob(await readJobs(), jobId));
     },
+    async quoteParts(jobId) {
+      const dev = ownJob(await readJobs(), jobId);
+      return DEV_PARTS.filter((p) => p.trade === dev.job.trade).map(({ trade: _t, ...p }) => p);
+    },
     // Same rules as submit_quote(): while the inspection visit is started, every price in range.
-    async submitQuote(jobId, items, note) {
+    async submitQuote(jobId, items, note, parts = []) {
       const jobs = await settledJobs();
       const dev = ownJob(jobs, jobId);
       if (dev.job.status !== 'started' || dev.job.jobType !== 'diagnose_and_fix' || !['inspected', 'quoted', 'approved'].includes(dev.job.caseStatus)) {
@@ -783,11 +918,78 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
         if (i.unitPricePaise < o.minPaise || i.unitPricePaise > o.maxPaise) throw new BookingError('price_out_of_range');
         return { serviceId: o.serviceId, name: o.name, quantity: i.quantity, unitPricePaise: i.unitPricePaise };
       });
-      const totalPaise = lines.reduce((sum, l) => sum + l.unitPricePaise * l.quantity, 0);
-      dev.job.quote = { items: lines, totalPaise, note: note?.trim() || null };
+      const partIds = new Set(parts.map((p) => p.partId));
+      if (parts.length > 10 || partIds.size !== parts.length) throw new BookingError('invalid_items');
+      const partLines = parts.map<QuotePartLine>((p) => {
+        const option = DEV_PARTS.find((x) => x.partId === p.partId && x.trade === dev.job.trade);
+        if (!option || !Number.isInteger(p.quantity) || p.quantity < 1 || p.quantity > 10) throw new BookingError('invalid_items');
+        return { partId: option.partId, name: option.name, quantity: p.quantity, unitPricePaise: option.pricePaise };
+      });
+      const partsTotalPaise = partLines.reduce((sum, l) => sum + l.unitPricePaise * l.quantity, 0);
+      const labourPaise = lines.reduce((sum, l) => sum + l.unitPricePaise * l.quantity, 0);
+      dev.job.quote = { items: lines, parts: partLines, partsTotalPaise, totalPaise: labourPaise + partsTotalPaise, note: note?.trim() || null };
       dev.job.caseStatus = 'quoted';
       dev.quotedAt = Date.now();
       await writeJobs(jobs);
+    },
+    // As submit_advice(): ends the visit with a note; only the visit fee is due.
+    async submitAdvice(jobId, note) {
+      const jobs = await settledJobs();
+      const dev = ownJob(jobs, jobId);
+      if (dev.job.status !== 'started' || dev.job.jobType !== 'diagnose_and_fix' || !['inspected', 'quoted'].includes(dev.job.caseStatus)) {
+        throw new BookingError('invalid_step');
+      }
+      if (note.trim().length < 3 || note.trim().length > 500) throw new BookingError('invalid_items');
+      dev.job.quote = null;
+      dev.job.estimatePaise = 9900;
+      dev.job.adviceOnly = true;
+      await writeJobs(jobs.filter((d) => d !== dev));
+      await rememberDone(dev.job);
+    },
+    // As collect_cash(): the bill, the pro's share (80% of labour plus all parts) and Fixzeo's, once per job.
+    async collectCash(jobId) {
+      const done = (await readDone()).find((d) => d.jobId === jobId);
+      const jobs = await readJobs();
+      const live = jobs.find((d) => d.job.jobId === jobId && d.job.status === 'started');
+      if (!done && !live) throw new BookingError('not_found');
+      const existing = (await readPayments()).find((p) => p.jobId === jobId);
+      const bill = existing
+        ? { totalPaise: existing.totalPaise, partsPaise: existing.partsPaise }
+        : done
+          ? { totalPaise: done.totalPaise, partsPaise: done.partsPaise }
+          : { totalPaise: live!.job.quote?.totalPaise ?? live!.job.estimatePaise ?? 0, partsPaise: live!.job.quote?.partsTotalPaise ?? 0 };
+      if (bill.totalPaise <= 0) throw new BookingError('invalid_step');
+      const labour = bill.totalPaise - bill.partsPaise;
+      const proPaise = splitLabour(labour).pro + bill.partsPaise;
+      if (!existing) {
+        const payment: DevPayment = {
+          jobId,
+          title: done?.title ?? live?.job.items[0]?.name.en ?? 'Job',
+          trade: done?.trade ?? live!.job.trade,
+          totalPaise: bill.totalPaise,
+          partsPaise: bill.partsPaise,
+          proPaise,
+          fixzeoPaise: bill.totalPaise - proPaise,
+          at: new Date().toISOString(),
+        };
+        await storage.setItem(`${await key()}.payments`, JSON.stringify([payment, ...(await readPayments())]));
+      }
+      return { method: 'cash', totalPaise: bill.totalPaise, labourPaise: labour, partsPaise: bill.partsPaise, proPaise, fixzeoPaise: bill.totalPaise - proPaise } satisfies PaymentReceipt;
+    },
+    async earnings() {
+      const payments = await readPayments();
+      const paid = new Set(payments.map((p) => p.jobId));
+      const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+      return {
+        weekPaise: payments.filter((p) => Date.parse(p.at) > weekAgo).reduce((s, p) => s + p.proPaise, 0),
+        totalPaise: payments.reduce((s, p) => s + p.proPaise, 0),
+        jobsPaid: payments.length,
+        cashToSettlePaise: payments.reduce((s, p) => s + p.fixzeoPaise, 0),
+        ratingAvg: null,
+        ratingCount: 0,
+        unpaid: (await readDone()).filter((d) => !paid.has(d.jobId)).map((d) => ({ jobId: d.jobId, title: d.title, trade: d.trade, totalPaise: d.totalPaise, doneAt: d.doneAt })),
+        recent: payments.slice(0, 20).map((p) => ({ jobId: p.jobId, title: p.title, trade: p.trade, method: 'cash' as const, totalPaise: p.totalPaise, proPaise: p.proPaise, partsPaise: p.partsPaise, at: p.at })),
+      } satisfies ProEarnings;
     },
     async raiseSos(jobId) {
       try {
@@ -806,6 +1008,10 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
       const done = input.done.trim();
       const left = input.left.trim();
       if (done.length < 3 || done.length > 500 || left.length < 3 || left.length > 500) throw new BookingError('invalid_extension');
+      // A fixed-price quick fix may ask for one more day, only to wait for a part.
+      if (dev.job.jobType === 'quick_fix' && (input.reason !== 'waiting_for_material' || dev.job.visitNo >= 2)) {
+        throw new BookingError('not_allowed_for_quick_fix');
+      }
       if (!isBookableSlot(input.slotStart) || Date.parse(input.slotStart) > Date.now() + MAX_VISIT_DAYS_AHEAD * 24 * 60 * 60 * 1000) {
         throw new BookingError('slot_unavailable');
       }
@@ -1009,7 +1215,11 @@ export function createUnconfiguredProClient(): ProClient {
     jobs: fail,
     advance: fail,
     quoteOptions: fail,
+    quoteParts: fail,
     submitQuote: fail,
+    submitAdvice: fail,
+    collectCash: fail,
+    earnings: fail,
     raiseSos: fail,
     pingLocation: fail,
     requestExtension: fail,

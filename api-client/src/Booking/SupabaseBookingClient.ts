@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CaseStatus, CityTier, JobType, Trade } from '@fixzeo/shared';
 
-import { BookingError, type Booking, type BookingClient, type CatalogService, type HomeSummary, type ExtensionReason, type JobStatus, type LiveStatus, type NowAvailability } from './BookingTypes';
+import { BookingError, type Booking, type BookingClient, type BookingPayment, type WarrantyClaim, type CatalogService, type HomeSummary, type ExtensionReason, type JobStatus, type LiveStatus, type NowAvailability } from './BookingTypes';
 import { toGeography } from './Geo';
 
 export { run as runSupabaseQuery };
@@ -33,8 +33,12 @@ const CASE_COLUMNS = `
   id, trade, job_type, status, description, slot_start, slot_end, requested_now, estimate_paise, created_at,
   home:homes(label, address_line),
   items:case_items(service_id, quantity, unit_price_paise, service:services(name_en, name_hi)),
-  quote_total_paise, quote_note, quoted_at, quote_decided_at,
-  quote:quote_items(service_id, quantity, unit_price_paise, service:services(name_en, name_hi))
+  quote_total_paise, quote_note, quoted_at, quote_decided_at, advice_only, parts_total_paise,
+  quote:quote_items(service_id, quantity, unit_price_paise, service:services(name_en, name_hi)),
+  quote_parts:quote_parts(part_id, quantity, unit_price_paise, part:parts(name_en, name_hi)),
+  payment:job_payments(status, method, total_paise, collected_at),
+  rating:job_ratings(stars, tags, comment),
+  claims:warranty_claims(id, status, description, resolution_note, created_at)
 `;
 
 type ItemRow = {
@@ -50,6 +54,23 @@ const toItem = (i: ItemRow) => ({
   unitPricePaise: i.unit_price_paise,
   name: { en: i.service?.name_en ?? '', hi: i.service?.name_hi ?? '' },
 });
+
+type PartRow = {
+  part_id: string;
+  quantity: number;
+  unit_price_paise: number;
+  part: { name_en: string; name_hi: string } | null;
+};
+
+type PaymentRow = { status: BookingPayment['status']; method: BookingPayment['method']; total_paise: number; collected_at: string | null };
+type RatingRow = { stars: number; tags: string[]; comment: string | null };
+type ClaimRow = { id: string; status: WarrantyClaim['status']; description: string; resolution_note: string | null; created_at: string };
+
+/** A one-to-one embed can arrive as an object or a one-item list, depending on the relationship. */
+function one<T>(value: T | T[] | null | undefined): T | null {
+  if (Array.isArray(value)) return value[0] ?? null;
+  return value ?? null;
+}
 
 interface CaseRow {
   id: string;
@@ -69,6 +90,12 @@ interface CaseRow {
   quoted_at: string | null;
   quote_decided_at: string | null;
   quote: ItemRow[];
+  advice_only: boolean;
+  parts_total_paise: number;
+  quote_parts: PartRow[];
+  payment: PaymentRow | PaymentRow[] | null;
+  rating: RatingRow | RatingRow[] | null;
+  claims: ClaimRow[] | null;
 }
 
 function toBooking(row: CaseRow): Booking {
@@ -89,12 +116,32 @@ function toBooking(row: CaseRow): Booking {
       row.quoted_at && row.quote_total_paise != null
         ? {
             items: row.quote.map(toItem),
+            parts: (row.quote_parts ?? []).map((p) => ({
+              partId: p.part_id,
+              quantity: p.quantity,
+              unitPricePaise: p.unit_price_paise,
+              name: { en: p.part?.name_en ?? '', hi: p.part?.name_hi ?? '' },
+            })),
+            partsTotalPaise: row.parts_total_paise ?? 0,
             totalPaise: row.quote_total_paise,
             note: row.quote_note,
             quotedAt: row.quoted_at,
             decidedAt: row.quote_decided_at,
           }
         : null,
+    adviceOnly: !!row.advice_only,
+    adviceNote: row.advice_only ? row.quote_note : null,
+    payment: (() => {
+      const p = one(row.payment);
+      return p ? { status: p.status, method: p.method, totalPaise: p.total_paise, collectedAt: p.collected_at } : null;
+    })(),
+    rating: (() => {
+      const r = one(row.rating);
+      return r ? { stars: r.stars, tags: r.tags ?? [], comment: r.comment } : null;
+    })(),
+    claims: [...(row.claims ?? [])]
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .map((c) => ({ id: c.id, status: c.status, description: c.description, resolutionNote: c.resolution_note, createdAt: c.created_at })),
   };
 }
 
@@ -144,7 +191,7 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
         supabase
           .from('services')
           .select(
-            'id, code, trade, job_type, name_en, name_hi, unit_en, unit_hi, description_en, description_hi, category:service_categories(code, name_en, name_hi, sort_order), prices:rate_card!inner(price_paise)',
+            'id, code, trade, job_type, survey_first, name_en, name_hi, unit_en, unit_hi, description_en, description_hi, category:service_categories(code, name_en, name_hi, sort_order), prices:rate_card!inner(price_paise)',
           )
           .eq('is_active', true)
           .eq('prices.city_tier', cityTier)
@@ -156,6 +203,7 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
         code: string;
         trade: Trade;
         job_type: JobType;
+        survey_first: boolean;
         name_en: string;
         name_hi: string;
         unit_en: string | null;
@@ -174,6 +222,7 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
         description: s.description_en ? { en: s.description_en, hi: s.description_hi ?? s.description_en } : null,
         category: s.category ? { code: s.category.code, name: { en: s.category.name_en, hi: s.category.name_hi }, sortOrder: s.category.sort_order } : null,
         pricePaise: s.prices[0]?.price_paise ?? 0,
+        surveyFirst: !!s.survey_first,
       }));
     },
 
@@ -220,7 +269,7 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
         arrived_at: string | null;
         started_at: string | null;
         work_done_at: string | null;
-        pro: { name: string; level: number; jobs_done: number; photo_path: string | null; verified: boolean } | null;
+        pro: { id: string; name: string; level: number; jobs_done: number; photo_path: string | null; verified: boolean; rating_avg: number | null; rating_count: number } | null;
         visit_no: number;
         next_visit_start: string | null;
         next_visit_end: string | null;
@@ -245,11 +294,14 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
         startCode: raw.start_code,
         pro: raw.pro
           ? {
+              id: raw.pro.id,
               name: raw.pro.name,
               level: raw.pro.level,
               jobsDone: raw.pro.jobs_done,
               photoUrl: raw.pro.photo_path ? await photoUrl(raw.pro.photo_path) : null,
               verified: !!raw.pro.verified,
+              ratingAvg: raw.pro.rating_avg == null ? null : Number(raw.pro.rating_avg),
+              ratingCount: raw.pro.rating_count ?? 0,
             }
           : null,
         times,
@@ -330,11 +382,20 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
     async pinHome(homeId, where) {
       await run(supabase.from('homes').update({ location: toGeography(where) }).eq('id', homeId));
     },
+    async rateJob(caseId, stars, tags, comment) {
+      await run(supabase.rpc('rate_job', { p_case_id: caseId, p_stars: stars, p_tags: tags, p_comment: comment }));
+    },
+    async reportProblem(caseId, description) {
+      return (await run(supabase.rpc('report_problem', { p_case_id: caseId, p_description: description }))) as string;
+    },
+    async offerToPreferredPro(caseId, proId) {
+      return (await run(supabase.rpc('offer_to_preferred_pro', { p_case_id: caseId, p_pro_id: proId }))) as boolean;
+    },
   };
 }
 
 /** Used in release builds without a backend: every call fails clearly. */
 export function createUnconfiguredBookingClient(): BookingClient {
   const fail = () => Promise.reject(new BookingError('not_configured'));
-  return { getHomes: fail, getCatalog: fail, mostBookedServices: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail, nowAvailability: fail, retryNowSearch: fail, moveNowToSlot: fail, respondQuote: fail, raiseSos: fail, respondExtension: fail, liveLocation: fail, pinHome: fail };
+  return { getHomes: fail, getCatalog: fail, mostBookedServices: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail, nowAvailability: fail, retryNowSearch: fail, moveNowToSlot: fail, respondQuote: fail, raiseSos: fail, respondExtension: fail, liveLocation: fail, pinHome: fail, rateJob: fail, reportProblem: fail, offerToPreferredPro: fail };
 }

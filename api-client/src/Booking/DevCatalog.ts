@@ -194,6 +194,12 @@ const SERVICES: Row[] = [
 ];
 
 /** The full catalogue at one city tier, in display order (trade, category, service). */
+/** Long jobs: a survey visit first, the price comes from the quote (same list as the server's survey_first). */
+const SURVEY_FIRST = new Set([
+  'el_house_rewiring', 'el_commercial', 'pl_house_pipe_replace', 'pl_bathroom_replumb', 'pl_bathroom_waterproofing',
+  'cp_modular_kitchen', 'cp_modular_wardrobe', 'cp_false_ceiling', 'cp_wooden_flooring', 'cp_custom_furniture',
+]);
+
 export function getDevCatalog(cityTier: CityTier): CatalogService[] {
   const categories = new Map(CATEGORIES.map(([code, trade, en, hi, sortOrder]) => [code, { code, trade, name: { en, hi }, sortOrder }]));
   return SERVICES.map(([code, categoryCode, jobType, en, hi, t1, t2, t3, unitEn, unitHi, descEn, descHi]) => {
@@ -208,6 +214,7 @@ export function getDevCatalog(cityTier: CityTier): CatalogService[] {
       description: descEn ? { en: descEn, hi: descHi ?? descEn } : null,
       category: { code: category.code, name: category.name, sortOrder: category.sortOrder },
       pricePaise: (cityTier === 1 ? t1 : cityTier === 2 ? t2 : t3) * 100,
+      surveyFirst: SURVEY_FIRST.has(code),
     };
   });
 }

@@ -155,6 +155,11 @@ export function createDevBookingClient({
           unitPricePaise: l.service!.pricePaise,
         })),
         quote: null,
+        adviceOnly: false,
+        adviceNote: null,
+        payment: null,
+        rating: null,
+        claims: [],
       };
       await writeBookings([booking, ...list]);
       return b.id;
@@ -238,6 +243,35 @@ export function createDevBookingClient({
       return { jobStatus: stage.status, homeId: 'dev-home-0', home: DEMO_HOME, expert };
     },
     pinHome: async () => undefined,
+    // Same rules as rate_job(): finished work only, one rating, known tags.
+    async rateJob(caseId, stars, tags, comment) {
+      await wait();
+      const list = await readBookings();
+      const found = list.find((b) => b.id === caseId);
+      if (!found) throw new BookingError('not_found');
+      if (found.status !== 'completed' && found.status !== 'closed') throw new BookingError('invalid_step');
+      if (!Number.isInteger(stars) || stars < 1 || stars > 5 || tags.length > 4) throw new BookingError('invalid_rating');
+      if (found.rating) throw new BookingError('already_rated');
+      found.rating = { stars, tags, comment: comment?.trim() || null };
+      await writeBookings(list);
+    },
+    // Same rules as report_problem(): finished work (not advice only), a real description, one open claim.
+    async reportProblem(caseId, description) {
+      await wait();
+      const list = await readBookings();
+      const found = list.find((b) => b.id === caseId);
+      if (!found) throw new BookingError('not_found');
+      if (found.status !== 'completed' || found.adviceOnly) throw new BookingError('invalid_step');
+      const text = description.trim();
+      if (text.length < 10 || text.length > 500) throw new BookingError('invalid_claim');
+      if (found.claims.some((c) => c.status === 'open' || c.status === 'in_progress')) throw new BookingError('claim_open');
+      const claim = { id: `claim-${found.id}-${found.claims.length + 1}`, status: 'open' as const, description: text, resolutionNote: null, createdAt: new Date().toISOString() };
+      found.claims = [claim, ...found.claims];
+      await writeBookings(list);
+      return claim.id;
+    },
+    // No other experts exist in the demo: nobody can be asked first.
+    offerToPreferredPro: async () => false,
     async liveStatus(caseId) {
       const found = (await readBookings()).find((b) => b.id === caseId);
       return found ? demoJob(found) : null;
@@ -301,7 +335,7 @@ function demoJob(b: DevBooking): LiveStatus | null {
     ...base,
     status,
     startCode: status === 'started' || status === 'work_done' ? null : DEMO_START_CODE,
-    pro: { name: 'Ramesh Kumar (demo)', level: 3, jobsDone: 128, photoUrl: null, verified: true },
+    pro: { id: 'dev-ramesh', name: 'Ramesh Kumar (demo)', level: 3, jobsDone: 128, photoUrl: null, verified: true, ratingAvg: 4.8, ratingCount: 56 },
     times,
     crew: DEMO_CREW,
     partners: b.trade === 'plumbing' ? [{ name: 'Suresh Yadav (demo)', level: 2, photoUrl: DEMO_PARTNER_FACE, verified: true }] : [],

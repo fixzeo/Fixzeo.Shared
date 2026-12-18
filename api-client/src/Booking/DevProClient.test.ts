@@ -77,9 +77,60 @@ describe('dev pro client', () => {
     await expect(pro.requestExtension(now.jobId, { reason: 'drying_time', done: 'x', left: 'Paint', slotStart })).rejects.toEqual(
       new BookingError('invalid_extension'),
     );
-    await pro.requestExtension(now.jobId, { reason: 'drying_time', done: 'Wall plastered', left: 'Paint it', slotStart });
+    // A fixed-price quick fix may ask for another day only to wait for a part.
+    await expect(pro.requestExtension(now.jobId, { reason: 'drying_time', done: 'Wall plastered', left: 'Paint it', slotStart })).rejects.toEqual(
+      new BookingError('not_allowed_for_quick_fix'),
+    );
+    await pro.requestExtension(now.jobId, { reason: 'waiting_for_material', done: 'Wall plastered', left: 'Paint it', slotStart });
     later(5000);
     const job = (await pro.jobs()).find((j) => j.jobId === now.jobId)!;
     expect([job.status, job.visitNo, job.requestedNow, job.slotStart, job.handover?.left]).toEqual(['accepted', 2, false, slotStart, 'Paint it']);
+  });
+
+  async function startInspection() {
+    await pro.setOnline(true);
+    const inspection = (await pro.offers())[1]!;
+    await pro.accept(inspection.jobId);
+    const id = inspection.jobId;
+    await pro.advance(id, 'en_route');
+    await pro.advance(id, 'arrived');
+    await pro.advance(id, 'started', '4821');
+    return id;
+  }
+
+  it('puts parts on a quote at the list price, and pays the pro all of them', async () => {
+    const id = await startInspection();
+    const parts = await pro.quoteParts(id);
+    expect(parts.length).toBeGreaterThan(2);
+    const [option] = await pro.quoteOptions(id);
+    const part = parts[0]!;
+    await expect(pro.submitQuote(id, [{ serviceId: option!.serviceId, quantity: 1, unitPricePaise: option!.minPaise }], null, [{ partId: 'nope', quantity: 1 }])).rejects.toEqual(
+      new BookingError('invalid_items'),
+    );
+    await pro.submitQuote(id, [{ serviceId: option!.serviceId, quantity: 1, unitPricePaise: option!.minPaise }], 'Burnt MCB', [{ partId: part.partId, quantity: 2 }]);
+    const quoted = (await pro.jobs()).find((j) => j.jobId === id)!;
+    expect(quoted.quote?.partsTotalPaise).toBe(part.pricePaise * 2);
+    expect(quoted.quote?.totalPaise).toBe(option!.minPaise + part.pricePaise * 2);
+    later(7000);
+    await pro.advance(id, 'work_done');
+    // Cash: 80% of labour plus every part rupee; Fixzeo gets the rest.
+    const receipt = await pro.collectCash(id);
+    expect(receipt.partsPaise).toBe(part.pricePaise * 2);
+    expect(receipt.proPaise).toBe(Math.round(option!.minPaise * 0.8) + part.pricePaise * 2);
+    expect(receipt.proPaise + receipt.fixzeoPaise).toBe(receipt.totalPaise);
+    expect((await pro.collectCash(id)).totalPaise).toBe(receipt.totalPaise);
+    const earnings = await pro.earnings();
+    expect([earnings.jobsPaid, earnings.totalPaise]).toEqual([1, receipt.proPaise]);
+    expect(earnings.unpaid.some((u) => u.jobId === id)).toBe(false);
+  });
+
+  it('lists a finished job as unpaid until the cash is recorded', async () => {
+    const id = await startInspection();
+    await pro.submitAdvice(id, 'Only a loose bulb holder. Any shop sells one.');
+    expect((await pro.jobs()).some((j) => j.jobId === id)).toBe(false);
+    expect((await pro.earnings()).unpaid.some((u) => u.jobId === id)).toBe(true);
+    await expect(pro.submitAdvice(id, 'again')).rejects.toBeInstanceOf(BookingError);
+    expect((await pro.collectCash(id)).totalPaise).toBe(9900);
+    expect((await pro.earnings()).unpaid.some((u) => u.jobId === id)).toBe(false);
   });
 });
