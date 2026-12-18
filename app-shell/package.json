@@ -1,6 +1,6 @@
 {
   "name": "@fixzeo/app-shell",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "main": "src/index.ts",
   "types": "src/index.ts",
   "files": [
@@ -20,8 +20,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@fixzeo/api-client": "^0.1.0",
-    "@fixzeo/i18n": "^0.2.0",
+    "@fixzeo/api-client": "^0.2.0",
+    "@fixzeo/i18n": "^0.3.0",
     "@fixzeo/shared": "^0.1.0",
     "@fixzeo/ui": "^0.2.0"
   },
