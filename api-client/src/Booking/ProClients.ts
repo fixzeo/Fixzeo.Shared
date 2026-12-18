@@ -17,6 +17,9 @@ import {
   type ProJob,
   type PartOption,
   type PaymentReceipt,
+  type ShopSuggestion,
+  type BringingLine,
+  type CasePhotoKind,
   type PhotoFile,
   type ProEarnings,
   type ProProfile,
@@ -65,13 +68,14 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
 
   // Short-lived links to private photos (team members' faces), reused for 50 minutes.
   const photoLinks = new Map<string, { url: string; until: number }>();
-  async function photoUrl(path: string | null): Promise<string | null> {
+  async function photoUrl(path: string | null, bucket = 'pro-photos'): Promise<string | null> {
     if (!path) return null;
-    const cached = photoLinks.get(path);
+    const key = `${bucket}/${path}`;
+    const cached = photoLinks.get(key);
     if (cached && cached.until > Date.now()) return cached.url;
-    const { data, error } = await supabase.storage.from('pro-photos').createSignedUrl(path, 3600);
+    const { data, error } = await supabase.storage.from(bucket).createSignedUrl(path, 3600);
     if (error || !data) return null;
-    photoLinks.set(path, { url: data.signedUrl, until: Date.now() + 50 * 60 * 1000 });
+    photoLinks.set(key, { url: data.signedUrl, until: Date.now() + 50 * 60 * 1000 });
     return data.signedUrl;
   }
 
@@ -143,6 +147,8 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
         quote: (RawItem & { service_id: string; unit_price_paise: number })[];
         quote_parts: (RawItem & { part_id: string; unit_price_paise: number })[] | null;
         advice_only: boolean;
+        photos: { path: string; kind: CasePhotoKind }[] | null;
+        bringing: { part_id: string; name_en: string; name_hi: string; quantity: number; price_paise: number | null }[] | null;
         visit_no: number;
         extension: { id: string; status: 'pending' | 'declined'; slot_start: string } | null;
         handover: { done: string; left: string } | null;
@@ -188,6 +194,15 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
               }
             : null,
         adviceOnly: !!j.advice_only,
+        photos: (
+          await Promise.all((j.photos ?? []).map(async (p) => ({ url: await photoUrl(p.path, 'case-photos'), kind: p.kind })))
+        ).flatMap((p) => (p.url ? [{ url: p.url, kind: p.kind }] : [])),
+        bringing: (j.bringing ?? []).map<BringingLine>((b) => ({
+          partId: b.part_id,
+          name: { en: b.name_en, hi: b.name_hi },
+          quantity: b.quantity,
+          pricePaise: b.price_paise,
+        })),
         visitNo: j.visit_no ?? 1,
         extension: j.extension ? { id: j.extension.id, status: j.extension.status, slotStart: j.extension.slot_start } : null,
         handover: j.handover,
@@ -260,6 +275,31 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
     },
     async submitAdvice(jobId, note) {
       await run(supabase.rpc('submit_advice', { p_job_id: jobId, p_note: note }));
+    },
+    async setBringing(jobId, parts) {
+      await run(supabase.rpc('set_bringing', { p_job_id: jobId, p_parts: parts.map((p) => ({ part_id: p.partId, quantity: p.quantity })) }));
+    },
+    async nearbyShops(jobId) {
+      const raw = (await run(supabase.rpc('pro_nearby_shops', { p_job_id: jobId }))) as {
+        id: string;
+        name: string;
+        address: string;
+        phone: string;
+        hours: string | null;
+        abilities: ('parts' | 'workshop')[];
+        distance_m: number;
+        detour_m: number;
+      }[];
+      return (raw ?? []).map<ShopSuggestion>((s) => ({
+        id: s.id,
+        name: s.name,
+        address: s.address,
+        phone: s.phone,
+        hours: s.hours,
+        abilities: s.abilities,
+        distanceM: s.distance_m,
+        detourM: s.detour_m,
+      }));
     },
     async collectCash(jobId) {
       const r = (await run(supabase.rpc('collect_cash', { p_job_id: jobId }))) as {
@@ -653,6 +693,8 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
         : [{ name: { en: 'Diwali lights (demo)', hi: 'दिवाली लाइट (डेमो)' }, quantity: 1 }],
       quote: null,
       adviceOnly: false,
+      photos: [],
+      bringing: [],
       visitNo: 1,
       extension: null,
       handover: null,
@@ -931,6 +973,28 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
       dev.job.caseStatus = 'quoted';
       dev.quotedAt = Date.now();
       await writeJobs(jobs);
+    },
+    // As set_bringing(): parts of the job's trade from the list, at most 10, quantities 1-10. A hint, never billed.
+    async setBringing(jobId, parts) {
+      const jobs = await readJobs();
+      const dev = ownJob(jobs, jobId);
+      if (!['accepted', 'en_route', 'arrived', 'started'].includes(dev.job.status)) throw new BookingError('invalid_step');
+      const ids = new Set(parts.map((p) => p.partId));
+      if (parts.length > 10 || ids.size !== parts.length) throw new BookingError('invalid_items');
+      dev.job.bringing = parts.map((p) => {
+        const option = DEV_PARTS.find((x) => x.partId === p.partId && x.trade === dev.job.trade);
+        if (!option || !Number.isInteger(p.quantity) || p.quantity < 1 || p.quantity > 10) throw new BookingError('invalid_items');
+        return { partId: option.partId, name: option.name, quantity: p.quantity, pricePaise: option.pricePaise };
+      });
+      await writeJobs(jobs);
+    },
+    // Two demo shops, one close to the way and one a little further.
+    async nearbyShops(jobId) {
+      ownJob(await readJobs(), jobId);
+      return [
+        { id: 'dev-shop-1', name: 'Sri Sai Electricals (demo)', address: 'Road No. 36, Jubilee Hills', phone: '9876500001', hours: '9 am to 8 pm', abilities: ['parts'], distanceM: 1800, detourM: 300 },
+        { id: 'dev-shop-2', name: 'Balaji Hardware (demo)', address: 'Kondapur main road', phone: '9876500002', hours: '10 am to 9 pm', abilities: ['parts', 'workshop'], distanceM: 2600, detourM: 900 },
+      ];
     },
     // As submit_advice(): ends the visit with a note; only the visit fee is due.
     async submitAdvice(jobId, note) {
@@ -1218,6 +1282,8 @@ export function createUnconfiguredProClient(): ProClient {
     quoteParts: fail,
     submitQuote: fail,
     submitAdvice: fail,
+    setBringing: fail,
+    nearbyShops: fail,
     collectCash: fail,
     earnings: fail,
     raiseSos: fail,

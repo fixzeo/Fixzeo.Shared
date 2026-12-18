@@ -160,6 +160,7 @@ export function createDevBookingClient({
         payment: null,
         rating: null,
         claims: [],
+        photos: [],
       };
       await writeBookings([booking, ...list]);
       return b.id;
@@ -270,6 +271,16 @@ export function createDevBookingClient({
       await writeBookings(list);
       return claim.id;
     },
+    // The demo keeps the picked photos as they are (no storage), up to 4, so the screens can be tried.
+    async attachPhotos(caseId, photos) {
+      await wait();
+      const list = await readBookings();
+      const found = list.find((b) => b.id === caseId);
+      if (!found) throw new BookingError('not_found');
+      if (found.photos.length + photos.length > 4) throw new BookingError('invalid_photos');
+      found.photos = [...found.photos, ...photos.map((p) => ({ url: p.photo.uri, kind: p.kind }))];
+      await writeBookings(list);
+    },
     // No other experts exist in the demo: nobody can be asked first.
     offerToPreferredPro: async () => false,
     async liveStatus(caseId) {
@@ -310,6 +321,7 @@ function demoJob(b: DevBooking): LiveStatus | null {
     searchExpired: false,
     crew: null,
     partners: [],
+    bringing: [],
   };
   if (b.status === 'cancelled') return { ...base, status: 'cancelled', startCode: null, pro: null, times: {} };
   if (b.trade === NO_EXPERT_TRADE || elapsed < AT.accepted) {
@@ -334,6 +346,11 @@ function demoJob(b: DevBooking): LiveStatus | null {
   const job: LiveStatus = {
     ...base,
     status,
+    // The demo electrician brings a capacitor, shown until he arrives.
+    bringing:
+      (status === 'accepted' || status === 'en_route') && b.trade === 'electrical'
+        ? [{ partId: 'dev-p-capacitor', name: { en: 'Fan capacitor', hi: 'पंखे का कैपेसिटर' }, quantity: 1, pricePaise: 6000 }]
+        : [],
     startCode: status === 'started' || status === 'work_done' ? null : DEMO_START_CODE,
     pro: { id: 'dev-ramesh', name: 'Ramesh Kumar (demo)', level: 3, jobsDone: 128, photoUrl: null, verified: true, ratingAvg: 4.8, ratingCount: 56 },
     times,

@@ -91,6 +91,29 @@ export interface Booking {
   rating: JobRating | null;
   /** "Report a problem" claims on this booking, newest first. */
   claims: WarrantyClaim[];
+  /** Photos the customer added (short-lived links). Only filled by getBooking, not by listBookings. */
+  photos: CasePhoto[];
+}
+
+export type CasePhotoKind = 'problem' | 'model_sticker';
+
+export interface CasePhoto {
+  url: string;
+  kind: CasePhotoKind;
+}
+
+/** A photo just taken or picked on the device, with what it shows. */
+export interface CasePhotoInput {
+  photo: PhotoFile;
+  kind: CasePhotoKind;
+}
+
+/** A part the expert says he is bringing: a hint at the list price, never a bill. */
+export interface BringingLine {
+  partId: string;
+  name: LocalText;
+  quantity: number;
+  pricePaise: number | null;
 }
 
 /** Priced work the expert proposes after inspecting. Approving it waives the visit fee. */
@@ -193,6 +216,8 @@ export type BookingErrorCode =
   | 'job_was_given'
   | 'already_on_job'
   | 'wrong_trade'
+  | 'invalid_photos'
+  | 'invalid_shop'
   | 'invalid_rating'
   | 'already_rated'
   | 'invalid_claim'
@@ -253,6 +278,8 @@ const SERVER_CODES: readonly BookingErrorCode[] = [
   'job_was_given',
   'already_on_job',
   'wrong_trade',
+  'invalid_photos',
+  'invalid_shop',
   'invalid_rating',
   'already_rated',
   'invalid_claim',
@@ -314,6 +341,8 @@ export interface BookingClient {
   rateJob(caseId: string, stars: number, tags: string[], comment: string | null): Promise<void>;
   /** Report a problem with finished work inside its guarantee. Returns the claim id. */
   reportProblem(caseId: string, description: string): Promise<string>;
+  /** Add photos to a booking just made (up to 4 in all). They are uploaded to a private folder and shown to the expert on the job. */
+  attachPhotos(caseId: string, photos: CasePhotoInput[]): Promise<void>;
   /** Alert an expert who worked for this customer before, first and alone for a short window. False when he cannot be asked: normal matching goes on. */
   offerToPreferredPro(caseId: string, proId: string): Promise<boolean>;
 }
@@ -359,6 +388,8 @@ export interface LiveStatus {
   crew: { name: string; leaderName: string } | null;
   /** Team members coming along with the expert, each a verified Fixzeo pro. */
   partners: JobPartner[];
+  /** Parts the expert says he is bringing (while he is on his way). A hint: only parts on the approved quote are billed. */
+  bringing: BringingLine[];
 }
 
 /** Whether "now" can work for a home and trade, checked before booking. */
@@ -461,6 +492,10 @@ export interface ProJob {
   quote: { items: QuoteLine[]; parts: QuotePartLine[]; partsTotalPaise: number; totalPaise: number; note: string | null } | null;
   /** The visit ended with advice only. */
   adviceOnly: boolean;
+  /** Photos the customer added to the booking (short-lived links). */
+  photos: CasePhoto[];
+  /** Parts this pro said he is bringing. */
+  bringing: BringingLine[];
   /** 1 for the first visit; 2+ on later days. For a later day, slotStart is that visit's slot. */
   visitNo: number;
   /** The latest request for another day on this visit, if it is waiting or was declined. */
@@ -647,6 +682,20 @@ export interface ProEarnings {
   recent: EarningLine[];
 }
 
+/** A partner shop close to the way to the customer's home. */
+export interface ShopSuggestion {
+  id: string;
+  name: string;
+  address: string;
+  phone: string;
+  hours: string | null;
+  abilities: ('parts' | 'workshop')[];
+  /** Straight-line distance from the pro (or from the home when his position is not known). */
+  distanceM: number;
+  /** How much further the trip gets with a stop at this shop. */
+  detourM: number;
+}
+
 export interface ProClient {
   /** Null when the person has not applied as a pro. */
   getProfile(): Promise<ProProfile | null>;
@@ -664,6 +713,10 @@ export interface ProClient {
   quoteParts(jobId: string): Promise<PartOption[]>;
   /** Send or revise the quote (labour lines plus parts); the customer must approve it before the work can be marked done. */
   submitQuote(jobId: string, items: QuoteLineInput[], note: string | null, parts?: QuotePartInput[]): Promise<void>;
+  /** Say which parts you are bringing to this job (replaces the list). A hint: it is never billed. */
+  setBringing(jobId: string, parts: QuotePartInput[]): Promise<void>;
+  /** Active parts shops near the way to the home, smallest detour first. */
+  nearbyShops(jobId: string): Promise<ShopSuggestion[]>;
   /** End an inspection visit with advice only: nothing to fix, the customer pays the visit fee. */
   submitAdvice(jobId: string, note: string): Promise<void>;
   /** Record that the customer paid the bill in cash. Safe to repeat. */

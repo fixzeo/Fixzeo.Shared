@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CaseStatus, CityTier, JobType, Trade } from '@fixzeo/shared';
 
-import { BookingError, type Booking, type BookingClient, type BookingPayment, type WarrantyClaim, type CatalogService, type HomeSummary, type ExtensionReason, type JobStatus, type LiveStatus, type NowAvailability } from './BookingTypes';
+import { BookingError, createRandomUuid, type Booking, type BookingClient, type BookingPayment, type CasePhotoKind, type WarrantyClaim, type CatalogService, type HomeSummary, type ExtensionReason, type JobStatus, type LiveStatus, type NowAvailability } from './BookingTypes';
 import { toGeography } from './Geo';
 
 export { run as runSupabaseQuery };
@@ -38,7 +38,8 @@ const CASE_COLUMNS = `
   quote_parts:quote_parts(part_id, quantity, unit_price_paise, part:parts(name_en, name_hi)),
   payment:job_payments(status, method, total_paise, collected_at),
   rating:job_ratings(stars, tags, comment),
-  claims:warranty_claims(id, status, description, resolution_note, created_at)
+  claims:warranty_claims(id, status, description, resolution_note, created_at),
+  photos:case_photos(path, kind)
 `;
 
 type ItemRow = {
@@ -96,6 +97,7 @@ interface CaseRow {
   payment: PaymentRow | PaymentRow[] | null;
   rating: RatingRow | RatingRow[] | null;
   claims: ClaimRow[] | null;
+  photos: { path: string; kind: CasePhotoKind }[] | null;
 }
 
 function toBooking(row: CaseRow): Booking {
@@ -142,18 +144,21 @@ function toBooking(row: CaseRow): Booking {
     claims: [...(row.claims ?? [])]
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
       .map((c) => ({ id: c.id, status: c.status, description: c.description, resolutionNote: c.resolution_note, createdAt: c.created_at })),
+    // Links are made in getBooking (they need a round trip); lists never show photos.
+    photos: [],
   };
 }
 
 export function createSupabaseBookingClient(supabase: SupabaseClient): BookingClient {
   // Short-lived links to pro photos, reused while valid so polling does not reload the image.
   const photoLinks = new Map<string, { url: string; until: number }>();
-  async function photoUrl(path: string): Promise<string | null> {
-    const cached = photoLinks.get(path);
+  async function photoUrl(path: string, bucket = 'pro-photos'): Promise<string | null> {
+    const key = `${bucket}/${path}`;
+    const cached = photoLinks.get(key);
     if (cached && cached.until > Date.now()) return cached.url;
-    const { data, error } = await supabase.storage.from('pro-photos').createSignedUrl(path, 3600);
+    const { data, error } = await supabase.storage.from(bucket).createSignedUrl(path, 3600);
     if (error || !data) return null;
-    photoLinks.set(path, { url: data.signedUrl, until: Date.now() + 50 * 60 * 1000 });
+    photoLinks.set(key, { url: data.signedUrl, until: Date.now() + 50 * 60 * 1000 });
     return data.signedUrl;
   }
 
@@ -236,7 +241,11 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
     async getBooking(id) {
       const row = await run(supabase.from('cases').select(CASE_COLUMNS).eq('id', id).maybeSingle());
       if (!row) throw new BookingError('not_found');
-      return toBooking(row as unknown as CaseRow);
+      const raw = row as unknown as CaseRow;
+      const booking = toBooking(raw);
+      const links = await Promise.all((raw.photos ?? []).map(async (p) => ({ url: await photoUrl(p.path, 'case-photos'), kind: p.kind })));
+      booking.photos = links.flatMap((l) => (l.url ? [{ url: l.url, kind: l.kind }] : []));
+      return booking;
     },
 
     async book(b) {
@@ -278,6 +287,7 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
         extension: { id: string; reason: ExtensionReason; done: string; left: string; slot_start: string; slot_end: string } | null;
         crew: { name: string; leader_name: string } | null;
         partners: { name: string; level: number; photo_path: string | null; verified: boolean }[] | null;
+        bringing: { name_en: string; name_hi: string; quantity: number; price_paise: number | null }[] | null;
       } | null;
       if (!raw) return null;
       const times: LiveStatus['times'] = {};
@@ -309,6 +319,7 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
         nextVisit: raw.next_visit_start ? { start: raw.next_visit_start, end: raw.next_visit_end } : null,
         late: !!raw.late,
         searchExpired: !!raw.search_expired,
+        bringing: (raw.bringing ?? []).map((b) => ({ partId: '', name: { en: b.name_en, hi: b.name_hi }, quantity: b.quantity, pricePaise: b.price_paise })),
         crew: raw.crew ? { name: raw.crew.name, leaderName: raw.crew.leader_name } : null,
         partners: await Promise.all(
           (raw.partners ?? []).map(async (p) => ({
@@ -388,6 +399,28 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
     async reportProblem(caseId, description) {
       return (await run(supabase.rpc('report_problem', { p_case_id: caseId, p_description: description }))) as string;
     },
+    async attachPhotos(caseId, photos) {
+      if (!photos.length) return;
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) throw new BookingError('unknown', 'Not signed in');
+      const uid = data.session.user.id;
+      const TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+      const items: { path: string; kind: CasePhotoKind }[] = [];
+      for (const { photo, kind } of photos.slice(0, 4)) {
+        const type = photo.mimeType && TYPES[photo.mimeType] ? photo.mimeType : 'image/jpeg';
+        const path = `${uid}/${caseId}/${createRandomUuid()}.${TYPES[type]}`;
+        let body: ArrayBuffer;
+        try {
+          body = await (await fetch(photo.uri)).arrayBuffer();
+        } catch {
+          throw new BookingError('unknown', 'Could not read the photo');
+        }
+        const { error } = await supabase.storage.from('case-photos').upload(path, body, { contentType: type, upsert: false });
+        if (error) throw new BookingError('unknown', error.message);
+        items.push({ path, kind });
+      }
+      await run(supabase.rpc('add_case_photos', { p_case_id: caseId, p_items: items }));
+    },
     async offerToPreferredPro(caseId, proId) {
       return (await run(supabase.rpc('offer_to_preferred_pro', { p_case_id: caseId, p_pro_id: proId }))) as boolean;
     },
@@ -397,5 +430,5 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
 /** Used in release builds without a backend: every call fails clearly. */
 export function createUnconfiguredBookingClient(): BookingClient {
   const fail = () => Promise.reject(new BookingError('not_configured'));
-  return { getHomes: fail, getCatalog: fail, mostBookedServices: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail, nowAvailability: fail, retryNowSearch: fail, moveNowToSlot: fail, respondQuote: fail, raiseSos: fail, respondExtension: fail, liveLocation: fail, pinHome: fail, rateJob: fail, reportProblem: fail, offerToPreferredPro: fail };
+  return { getHomes: fail, getCatalog: fail, mostBookedServices: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail, nowAvailability: fail, retryNowSearch: fail, moveNowToSlot: fail, respondQuote: fail, raiseSos: fail, respondExtension: fail, liveLocation: fail, pinHome: fail, rateJob: fail, reportProblem: fail, attachPhotos: fail, offerToPreferredPro: fail };
 }

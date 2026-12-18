@@ -128,4 +128,14 @@ describe('dev booking client', () => {
       expect((await booking.getBooking('now-cp')).status).toBe('new');
     });
   });
+
+  it('keeps up to 4 photos on a booking and refuses more', async () => {
+    const [home] = await booking.getHomes();
+    await booking.book({ id: 'case-photos', homeId: home!.id, trade: 'plumbing', items: [{ serviceId: 'dev-pl_basin_blocked', quantity: 2 }], slotStart: firstSlot() });
+    const shot = (n: number) => ({ photo: { uri: `file://p${n}.jpg`, mimeType: 'image/jpeg' }, kind: 'problem' as const });
+    await booking.attachPhotos('case-photos', [shot(1), { ...shot(2), kind: 'model_sticker' }]);
+    expect((await booking.getBooking('case-photos')).photos.map((p) => p.kind)).toEqual(['problem', 'model_sticker']);
+    await expect(booking.attachPhotos('case-photos', [shot(3), shot(4), shot(5)])).rejects.toEqual(new BookingError('invalid_photos'));
+    await expect(booking.attachPhotos('nope', [shot(1)])).rejects.toEqual(new BookingError('not_found'));
+  });
 });

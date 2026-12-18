@@ -133,4 +133,21 @@ describe('dev pro client', () => {
     expect((await pro.collectCash(id)).totalPaise).toBe(9900);
     expect((await pro.earnings()).unpaid.some((u) => u.jobId === id)).toBe(false);
   });
+
+  it('keeps the parts the pro says he brings, and suggests shops on the way', async () => {
+    await pro.setOnline(true);
+    const now = (await pro.offers())[0]!;
+    await pro.accept(now.jobId);
+    await expect(pro.setBringing(now.jobId, [{ partId: 'nope', quantity: 1 }])).rejects.toEqual(new BookingError('invalid_items'));
+    await expect(pro.setBringing(now.jobId, [{ partId: 'dev-p-capacitor', quantity: 11 }])).rejects.toEqual(new BookingError('invalid_items'));
+    await pro.setBringing(now.jobId, [{ partId: 'dev-p-capacitor', quantity: 2 }]);
+    const job = (await pro.jobs()).find((j) => j.jobId === now.jobId)!;
+    expect(job.bringing.map((b) => [b.partId, b.quantity, b.pricePaise])).toEqual([['dev-p-capacitor', 2, 6000]]);
+    await pro.setBringing(now.jobId, []);
+    expect((await pro.jobs()).find((j) => j.jobId === now.jobId)!.bringing).toEqual([]);
+    const shops = await pro.nearbyShops(now.jobId);
+    expect(shops.length).toBeGreaterThan(0);
+    expect(shops[0]!.detourM).toBeLessThanOrEqual(shops[shops.length - 1]!.detourM);
+    await expect(pro.nearbyShops('other-job')).rejects.toBeInstanceOf(BookingError);
+  });
 });
