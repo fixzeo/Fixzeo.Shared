@@ -207,6 +207,15 @@ export function createDevBookingClient({
       await wait();
       return DEV_APPLIANCE_TYPES.map((t) => t.code);
     },
+    // The workshop flow is not simulated in the demo: it needs the real server (codes, photos and shops).
+    async workshop() {
+      await wait();
+      return null;
+    },
+    async respondWorkshop() {
+      await wait();
+      throw new BookingError('not_found');
+    },
     async cancel(id) {
       await wait();
       const list = await readBookings();

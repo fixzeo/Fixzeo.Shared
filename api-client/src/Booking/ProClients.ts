@@ -4,6 +4,7 @@ import { isBookableSlot, splitLabour, type CaseStatus, type JobType, type Trade 
 import type { KeyValueStorage, Session } from '../Auth/AuthTypes';
 import { DEV_APPLIANCE_TYPES, getDevCatalog } from './DevCatalog';
 import { runSupabaseQuery as run, toBookingAppliances } from './SupabaseBookingClient';
+import { createWorkshopApi } from './WorkshopApi';
 import {
   BookingError,
   type CrewMember,
@@ -49,6 +50,7 @@ const notStarted = (check: VerificationCheckType): VerificationCheck => ({ check
 const PHOTO_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
 export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
+  const workshopApi = createWorkshopApi(supabase, run);
   async function userId() {
     const { data } = await supabase.auth.getSession();
     if (!data.session) throw new BookingError('unknown', 'Not signed in');
@@ -136,6 +138,7 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
     async jobs() {
       const raw = (await run(supabase.rpc('pro_jobs'))) as {
         job_id: string;
+        case_id: string;
         status: ProJob['status'];
         trade: Trade;
         job_type: JobType;
@@ -168,6 +171,7 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
       }[];
       return Promise.all((raw ?? []).map<Promise<ProJob>>(async (j) => ({
         jobId: j.job_id,
+        caseId: j.case_id,
         status: j.status,
         trade: j.trade,
         jobType: j.job_type,
@@ -329,6 +333,12 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
     async cancelShopLink(linkId) {
       await run(supabase.rpc('pro_cancel_link', { p_link_id: linkId }));
     },
+    workshopShops: (jobId) => workshopApi.shops(jobId),
+    proposeWorkshop: (jobId, shopId, valuePaise, days) => workshopApi.propose(jobId, shopId, valuePaise, days),
+    workshop: (caseId) => workshopApi.read(caseId),
+    workshopPickup: (order, code, photos, note) => workshopApi.pickup(order, code, photos, note),
+    workshopStage: (order, to, photos, note) => workshopApi.stage(order, to, photos, note),
+    workshopDeliver: (order, code, photos, note) => workshopApi.deliver(order, code, photos, note),
     async nearbyShops(jobId) {
       const raw = (await run(supabase.rpc('pro_nearby_shops', { p_job_id: jobId }))) as {
         id: string;
@@ -728,6 +738,7 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
     const lead = role === 'lead';
     return {
       jobId,
+      caseId: jobId,
       status: 'accepted',
       trade: jobTrade,
       jobType: 'quick_fix',
@@ -1087,6 +1098,25 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
       state.links = state.links.filter((l) => l.id !== linkId);
       await writeAppliances(state);
     },
+    // The workshop flow is not simulated in the demo: it needs the real server (codes, photos and shops).
+    async workshopShops() {
+      return [];
+    },
+    async workshop() {
+      return null;
+    },
+    async proposeWorkshop() {
+      throw new BookingError('not_found');
+    },
+    async workshopPickup() {
+      throw new BookingError('not_found');
+    },
+    async workshopStage() {
+      throw new BookingError('not_found');
+    },
+    async workshopDeliver() {
+      throw new BookingError('not_found');
+    },
     // Two demo shops, one close to the way and one a little further.
     async nearbyShops(jobId) {
       ownJob(await readJobs(), jobId);
@@ -1398,6 +1428,12 @@ export function createUnconfiguredProClient(): ProClient {
     setAppliances: fail,
     requestShopLink: fail,
     cancelShopLink: fail,
+    workshopShops: fail,
+    proposeWorkshop: fail,
+    workshop: fail,
+    workshopPickup: fail,
+    workshopStage: fail,
+    workshopDeliver: fail,
     collectCash: fail,
     earnings: fail,
     raiseSos: fail,

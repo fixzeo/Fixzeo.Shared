@@ -192,6 +192,50 @@ export interface WarrantyClaim {
   createdAt: string;
 }
 
+/** Where an appliance taken to a workshop is: proposed and approved by the customer, then the steps at the shop. */
+export type WorkshopStatus = 'proposed' | 'approved' | 'picked_up' | 'at_shop' | 'diagnosed' | 'repairing' | 'ready' | 'delivered';
+
+export interface WorkshopShop {
+  name: string;
+  address: string;
+  phone: string;
+  hours: string | null;
+}
+
+/** One recorded step with its photos (links that expire, made when the order is read). */
+export interface WorkshopEvent {
+  stage: WorkshopStatus;
+  photoUrls: string[];
+  note: string | null;
+  at: string;
+}
+
+export interface WorkshopOrder {
+  id: string;
+  caseId: string;
+  status: WorkshopStatus;
+  declaredValuePaise: number;
+  promisedDays: number;
+  /** The promised date, once the customer has approved. */
+  dueAt: string | null;
+  overdue: boolean;
+  /** Only the customer sees the codes: the handover code once approved, the delivery code once ready. */
+  pickupCode: string | null;
+  deliveryCode: string | null;
+  shop: WorkshopShop;
+  events: WorkshopEvent[];
+}
+
+/** A shop the expert may take a job to. */
+export interface WorkshopShopOption {
+  id: string;
+  name: string;
+  address: string;
+  phone: string;
+  hours: string | null;
+  valueCapPaise: number;
+}
+
 export type BookingErrorCode =
   | 'below_minimum'
   | 'invalid_items'
@@ -246,6 +290,11 @@ export type BookingErrorCode =
   | 'invalid_shop'
   | 'invalid_appliances'
   | 'link_exists'
+  | 'shop_not_ok'
+  | 'value_too_high'
+  | 'invalid_order'
+  | 'photos_needed'
+  | 'workshop_open'
   | 'invalid_rating'
   | 'already_rated'
   | 'invalid_claim'
@@ -310,6 +359,11 @@ const SERVER_CODES: readonly BookingErrorCode[] = [
   'invalid_shop',
   'invalid_appliances',
   'link_exists',
+  'shop_not_ok',
+  'value_too_high',
+  'invalid_order',
+  'photos_needed',
+  'workshop_open',
   'invalid_rating',
   'already_rated',
   'invalid_claim',
@@ -377,6 +431,10 @@ export interface BookingClient {
   applianceTypes(): Promise<ApplianceType[]>;
   /** Codes of the appliances that have at least one expert who can repair them now (the rest cannot be booked yet). */
   applianceCoverage(): Promise<string[]>;
+  /** The appliance taken to a workshop for this booking, with its steps and photos. Null when there is none. */
+  workshop(caseId: string): Promise<WorkshopOrder | null>;
+  /** Approve or decline the shop the expert proposed. */
+  respondWorkshop(caseId: string, approve: boolean): Promise<void>;
   /** Alert an expert who worked for this customer before, first and alone for a short window. False when he cannot be asked: normal matching goes on. */
   offerToPreferredPro(caseId: string, proId: string): Promise<boolean>;
 }
@@ -512,6 +570,8 @@ export interface JobOffer {
 
 export interface ProJob {
   jobId: string;
+  /** The booking this job belongs to (its workshop order is found by it). */
+  caseId: string;
   status: JobStatus;
   trade: Trade;
   jobType: JobType;
@@ -795,6 +855,18 @@ export interface ProClient {
   requestShopLink(shopId: string, types: string[]): Promise<void>;
   /** End a link or withdraw a request. */
   cancelShopLink(linkId: string): Promise<void>;
+  /** The shops he can take this job to: linked, approved, and handling every appliance on it. */
+  workshopShops(jobId: string): Promise<WorkshopShopOption[]>;
+  /** Propose taking the appliance to a shop, with what it is worth and the days he promises. The customer must approve. */
+  proposeWorkshop(jobId: string, shopId: string, valuePaise: number, days: number): Promise<void>;
+  /** The workshop order for a booking (without the customer's codes). */
+  workshop(caseId: string): Promise<WorkshopOrder | null>;
+  /** Pick the appliance up: the customer's handover code and at least 2 photos. */
+  workshopPickup(order: WorkshopOrder, code: string, photos: PhotoFile[], note: string | null): Promise<void>;
+  /** Record the next stage at the shop (receipt needs 2 photos, ready needs 1). */
+  workshopStage(order: WorkshopOrder, to: 'at_shop' | 'diagnosed' | 'repairing' | 'ready', photos: PhotoFile[], note: string | null): Promise<void>;
+  /** Hand it back: the customer's delivery code and a photo. This finishes the job. */
+  workshopDeliver(order: WorkshopOrder, code: string, photos: PhotoFile[], note: string | null): Promise<void>;
   /** End an inspection visit with advice only: nothing to fix, the customer pays the visit fee. */
   submitAdvice(jobId: string, note: string): Promise<void>;
   /** Record that the customer paid the bill in cash. Safe to repeat. */

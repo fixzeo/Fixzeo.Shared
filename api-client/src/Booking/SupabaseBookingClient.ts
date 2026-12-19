@@ -3,6 +3,7 @@ import type { CaseStatus, CityTier, JobType, Trade } from '@fixzeo/shared';
 
 import { BookingError, createRandomUuid, type ApplianceType, type Booking, type BookingAppliance, type BookingClient, type BookingPayment, type CasePhotoKind, type WarrantyClaim, type CatalogService, type HomeSummary, type ExtensionReason, type JobStatus, type LiveStatus, type NowAvailability } from './BookingTypes';
 import { toGeography } from './Geo';
+import { createWorkshopApi } from './WorkshopApi';
 
 export { run as runSupabaseQuery };
 
@@ -173,6 +174,7 @@ function toBooking(row: CaseRow): Booking {
 }
 
 export function createSupabaseBookingClient(supabase: SupabaseClient): BookingClient {
+  const workshopApi = createWorkshopApi(supabase, run);
   // Short-lived links to pro photos, reused while valid so polling does not reload the image.
   const photoLinks = new Map<string, { url: string; until: number }>();
   async function photoUrl(path: string, bucket = 'pro-photos'): Promise<string | null> {
@@ -445,6 +447,8 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
     async reportProblem(caseId, description) {
       return (await run(supabase.rpc('report_problem', { p_case_id: caseId, p_description: description }))) as string;
     },
+    workshop: (caseId) => workshopApi.read(caseId),
+    respondWorkshop: (caseId, approve) => workshopApi.respond(caseId, approve),
     async attachPhotos(caseId, photos) {
       if (!photos.length) return;
       const { data } = await supabase.auth.getSession();
@@ -476,5 +480,5 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
 /** Used in release builds without a backend: every call fails clearly. */
 export function createUnconfiguredBookingClient(): BookingClient {
   const fail = () => Promise.reject(new BookingError('not_configured'));
-  return { getHomes: fail, getCatalog: fail, mostBookedServices: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail, nowAvailability: fail, retryNowSearch: fail, moveNowToSlot: fail, respondQuote: fail, raiseSos: fail, respondExtension: fail, liveLocation: fail, pinHome: fail, rateJob: fail, reportProblem: fail, attachPhotos: fail, offerToPreferredPro: fail, applianceTypes: fail, applianceCoverage: fail };
+  return { getHomes: fail, getCatalog: fail, mostBookedServices: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail, nowAvailability: fail, retryNowSearch: fail, moveNowToSlot: fail, respondQuote: fail, raiseSos: fail, respondExtension: fail, liveLocation: fail, pinHome: fail, rateJob: fail, reportProblem: fail, attachPhotos: fail, offerToPreferredPro: fail, applianceTypes: fail, applianceCoverage: fail, workshop: fail, respondWorkshop: fail };
 }
