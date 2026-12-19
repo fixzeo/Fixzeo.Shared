@@ -1,4 +1,4 @@
-import { CUSTOMER_SLOT_DAYS_AHEAD, getBookableSlotDays, isBookableSlot, MIN_BOOKING_PAISE, type CaseStatus, type Trade } from '@fixzeo/shared';
+import { CUSTOMER_SLOT_DAYS_AHEAD, getBookableSlotDays, isBookableSlot, MAX_PRIORITY_PAISE, MIN_BOOKING_PAISE, type CaseStatus, type Trade } from '@fixzeo/shared';
 
 import type { KeyValueStorage, NewHome, Session } from '../Auth/AuthTypes';
 import { BookingError, type Booking, type BookingClient, type HomeSummary, type JobStatus, type LiveStatus } from './BookingTypes';
@@ -134,6 +134,7 @@ export function createDevBookingClient({
           slotEnd: new Date(Date.parse(b.slotStart) + 2 * 60 * 60 * 1000).toISOString(),
           requestedNow: false,
           estimatePaise: 9900,
+          priorityPaise: 0,
           createdAt: new Date().toISOString(),
           home: { label: home.label, addressLine: home.addressLine },
           items: [{ serviceId: 'dev-ap-inspection', name: { en: 'Appliance inspection visit', hi: 'उपकरण जांच विज़िट' }, quantity: 1, unitPricePaise: 9900 }],
@@ -184,6 +185,7 @@ export function createDevBookingClient({
         slotEnd: b.slotStart ? new Date(Date.parse(b.slotStart) + 2 * 60 * 60 * 1000).toISOString() : null,
         requestedNow: b.slotStart === null,
         estimatePaise: lines.length ? total : null,
+        priorityPaise: 0,
         createdAt: new Date().toISOString(),
         home: { label: home.label, addressLine: home.addressLine },
         items: lines.map((l) => ({
@@ -270,6 +272,17 @@ export function createDevBookingClient({
       const found = (await readBookings()).find((b) => b.id === caseId);
       if (!found || !found.requestedNow || found.status === 'cancelled') throw new BookingError('not_found');
       throw new BookingError('no_expert_nearby');
+    },
+    async addPriority(caseId, paise) {
+      await wait();
+      const list = await readBookings();
+      const found = list.find((b) => b.id === caseId);
+      if (!found || !found.requestedNow || !OPEN.includes(found.status)) throw new BookingError('not_found');
+      if (paise <= found.priorityPaise || paise > MAX_PRIORITY_PAISE || paise % 100 !== 0) throw new BookingError('invalid_amount');
+      // As add_priority(): nobody is free in the demo's no-expert trade, so the search cannot be raised.
+      if (found.trade === NOT_NOW_TRADE) throw new BookingError('no_expert_nearby');
+      found.priorityPaise = paise;
+      await writeBookings(list);
     },
     async moveNowToSlot(caseId, slotStart) {
       await wait();

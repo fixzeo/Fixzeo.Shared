@@ -106,6 +106,8 @@ export interface Booking {
   requestedNow: boolean;
   /** Null for a diagnosis without a fixed fee: price after the visit. */
   estimatePaise: number | null;
+  /** Extra the customer added to get an instant expert faster (0 if none). All of it goes to the expert, and it is billed with the job. */
+  priorityPaise: number;
   createdAt: string;
   home: { label: string; addressLine: string } | null;
   items: BookingItem[];
@@ -256,6 +258,7 @@ export type BookingErrorCode =
   | 'now_unavailable'
   | 'offer_taken'
   | 'invalid_step'
+  | 'invalid_amount'
   | 'wrong_code'
   | 'not_found'
   | 'price_out_of_range'
@@ -325,6 +328,7 @@ const SERVER_CODES: readonly BookingErrorCode[] = [
   'now_unavailable',
   'offer_taken',
   'invalid_step',
+  'invalid_amount',
   'wrong_code',
   'not_found',
   'price_out_of_range',
@@ -418,6 +422,12 @@ export interface BookingClient {
   retryNowSearch(caseId: string): Promise<void>;
   /** After the search ran out (or while it runs): book the same job for a time slot instead. */
   moveNowToSlot(caseId: string, slotStart: string): Promise<void>;
+  /**
+   * While an instant booking is still searching: add (or raise) the priority fee. `paise` is the whole fee,
+   * whole rupees up to Rs 100, only upwards. Alerts the nearest free experts again.
+   * Fails with invalid_amount, invalid_step or no_expert_nearby.
+   */
+  addPriority(caseId: string, paise: number): Promise<void>;
   /** Approve (visit fee waived, the quote is the bill) or decline (only the visit fee is due) a quote. */
   respondQuote(caseId: string, approve: boolean): Promise<void>;
   /** Ask the Fixzeo safety team for help on a live job. Returns the SOS id; pressing again soon returns the same one. */
@@ -569,6 +579,8 @@ export interface JobOffer {
   requestedNow: boolean;
   slotStart: string | null;
   estimatePaise: number | null;
+  /** Extra the customer added for a faster expert: the expert who accepts earns all of it. */
+  priorityPaise: number;
   area: string;
   items: OfferItem[];
   /** The appliances to repair (appliance jobs only). */
@@ -587,6 +599,8 @@ export interface ProJob {
   requestedNow: boolean;
   slotStart: string | null;
   estimatePaise: number | null;
+  /** The customer's priority fee, added to the bill and paid in full to the lead expert (0 if none). */
+  priorityPaise: number;
   description: string | null;
   customerName: string;
   address: string;

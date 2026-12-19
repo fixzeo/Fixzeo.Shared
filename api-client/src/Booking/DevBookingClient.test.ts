@@ -117,6 +117,17 @@ describe('dev booking client', () => {
       expect(next?.nextVisit?.start).toBe(live!.extension!.slotStart);
     });
 
+    it('adds a priority fee to a searching booking, only upwards and in whole rupees', async () => {
+      await bookNow('now-fee', 'plumbing', 'dev-pl_basin_blocked');
+      await booking.addPriority('now-fee', 2000);
+      expect((await booking.getBooking('now-fee')).priorityPaise).toBe(2000);
+      await expect(booking.addPriority('now-fee', 1000)).rejects.toEqual(new BookingError('invalid_amount'));
+      await expect(booking.addPriority('now-fee', 2050)).rejects.toEqual(new BookingError('invalid_amount'));
+      await expect(booking.addPriority('now-fee', 12000)).rejects.toEqual(new BookingError('invalid_amount'));
+      await booking.addPriority('now-fee', 3000);
+      expect((await booking.getBooking('now-fee')).priorityPaise).toBe(3000);
+    });
+
     it('runs out of experts on carpentry, then moves to a time slot', async () => {
       await bookNow('now-cp', 'carpentry', 'dev-cp_lock_repair');
       later(10);

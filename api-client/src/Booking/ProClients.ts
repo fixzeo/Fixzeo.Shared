@@ -110,6 +110,7 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
         requested_now: boolean;
         slot_start: string | null;
         estimate_paise: number | null;
+        priority_paise: number | null;
         area: string;
         items: RawItem[];
         appliances: { name_en: string; name_hi: string }[] | null;
@@ -121,6 +122,7 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
         requestedNow: o.requested_now,
         slotStart: o.slot_start,
         estimatePaise: o.estimate_paise,
+        priorityPaise: o.priority_paise ?? 0,
         area: o.area,
         items: toItems(o.items),
         appliances: (o.appliances ?? []).map((a) => ({ en: a.name_en, hi: a.name_hi })),
@@ -146,6 +148,7 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
         requested_now: boolean;
         slot_start: string | null;
         estimate_paise: number | null;
+        priority_paise: number | null;
         description: string | null;
         customer_name: string;
         address: string;
@@ -179,6 +182,7 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
         requestedNow: j.requested_now,
         slotStart: j.slot_start,
         estimatePaise: j.estimate_paise,
+        priorityPaise: j.priority_paise ?? 0,
         description: j.description,
         customerName: j.customer_name,
         address: j.address,
@@ -746,6 +750,7 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
       requestedNow: false,
       slotStart: tomorrowAt(lead ? 10 : 15),
       estimatePaise: lead ? 39900 : null,
+      priorityPaise: 0,
       description: null,
       customerName: lead ? 'Ravi' : 'Anita',
       address: lead ? 'B-204, Patrika Nagar, Hitech City - 500081' : 'Flat 12, Lake View, Near City Hospital - 500081',
@@ -863,6 +868,7 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
       requestedNow: true,
       slotStart: null,
       estimatePaise: null,
+      priorityPaise: 0,
       area: 'Madhapur',
       items: [],
       appliances: [],

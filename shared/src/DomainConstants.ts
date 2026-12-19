@@ -84,4 +84,8 @@ export const MATCHING = {
 } as const;
 
 export const MIN_BOOKING_PAISE = 149_00;
+/** The most a customer can add as a priority fee for a faster expert (Rs 100). The server checks the same limit. */
+export const MAX_PRIORITY_PAISE = 100_00;
+/** Quick amounts offered for the priority fee, in paise (Rs 10, 20, 30). */
+export const PRIORITY_STEPS_PAISE = [10_00, 20_00, 30_00] as const;
 export const CANCELLATION_FEE_PAISE = 49_00;

@@ -31,7 +31,7 @@ async function run<T>(promise: PromiseLike<{ data: T; error: ErrorLike | null }>
 }
 
 const CASE_COLUMNS = `
-  id, trade, job_type, status, description, slot_start, slot_end, requested_now, estimate_paise, created_at,
+  id, trade, job_type, status, description, slot_start, slot_end, requested_now, estimate_paise, priority_paise, created_at,
   home:homes(label, address_line),
   items:case_items(service_id, quantity, unit_price_paise, service:services(name_en, name_hi)),
   quote_total_paise, quote_note, quoted_at, quote_decided_at, advice_only, parts_total_paise,
@@ -105,6 +105,7 @@ interface CaseRow {
   slot_end: string | null;
   requested_now: boolean;
   estimate_paise: number | null;
+  priority_paise: number;
   created_at: string;
   home: { label: string; address_line: string } | null;
   items: ItemRow[];
@@ -134,6 +135,7 @@ function toBooking(row: CaseRow): Booking {
     slotEnd: row.slot_end,
     requestedNow: row.requested_now,
     estimatePaise: row.estimate_paise,
+    priorityPaise: row.priority_paise,
     createdAt: row.created_at,
     home: row.home ? { label: row.home.label, addressLine: row.home.address_line } : null,
     items: row.items.map(toItem),
@@ -418,6 +420,9 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
     async moveNowToSlot(caseId, slotStart) {
       await run(supabase.rpc('move_now_to_slot', { p_case_id: caseId, p_slot_start: slotStart }));
     },
+    async addPriority(caseId, paise) {
+      await run(supabase.rpc('add_priority', { p_case_id: caseId, p_paise: paise }));
+    },
     async respondExtension(extensionId, approve) {
       await run(supabase.rpc('respond_extension', { p_id: extensionId, p_approve: approve }));
     },
@@ -482,5 +487,5 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
 /** Used in release builds without a backend: every call fails clearly. */
 export function createUnconfiguredBookingClient(): BookingClient {
   const fail = () => Promise.reject(new BookingError('not_configured'));
-  return { getHomes: fail, getCatalog: fail, mostBookedServices: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail, nowAvailability: fail, retryNowSearch: fail, moveNowToSlot: fail, respondQuote: fail, raiseSos: fail, respondExtension: fail, liveLocation: fail, pinHome: fail, rateJob: fail, reportProblem: fail, attachPhotos: fail, offerToPreferredPro: fail, applianceTypes: fail, applianceCoverage: fail, workshop: fail, respondWorkshop: fail };
+  return { getHomes: fail, getCatalog: fail, mostBookedServices: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail, nowAvailability: fail, retryNowSearch: fail, moveNowToSlot: fail, addPriority: fail, respondQuote: fail, raiseSos: fail, respondExtension: fail, liveLocation: fail, pinHome: fail, rateJob: fail, reportProblem: fail, attachPhotos: fail, offerToPreferredPro: fail, applianceTypes: fail, applianceCoverage: fail, workshop: fail, respondWorkshop: fail };
 }
