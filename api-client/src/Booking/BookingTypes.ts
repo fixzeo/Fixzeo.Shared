@@ -300,6 +300,27 @@ export type BookingErrorCode =
   | 'invalid_shop'
   | 'invalid_appliances'
   | 'link_exists'
+  | 'too_many_shops'
+  | 'duplicate_shop'
+  | 'workshop_needs_appliances'
+  | 'documents_missing'
+  | 'details_missing'
+  | 'owner_pending'
+  | 'not_owner'
+  | 'materials_open'
+  | 'shop_closed'
+  | 'shop_not_eligible'
+  | 'own_shop_not_allowed'
+  | 'invalid_token'
+  | 'invalid_price'
+  | 'invalid_stock'
+  | 'invalid_part'
+  | 'part_exists'
+  | 'too_many_proposals'
+  | 'invalid_qty'
+  | 'out_of_stock'
+  | 'approval_needed'
+  | 'count_mismatch'
   | 'shop_not_ok'
   | 'value_too_high'
   | 'invalid_order'
@@ -370,6 +391,27 @@ const SERVER_CODES: readonly BookingErrorCode[] = [
   'invalid_shop',
   'invalid_appliances',
   'link_exists',
+  'too_many_shops',
+  'duplicate_shop',
+  'workshop_needs_appliances',
+  'documents_missing',
+  'details_missing',
+  'owner_pending',
+  'not_owner',
+  'materials_open',
+  'shop_closed',
+  'shop_not_eligible',
+  'own_shop_not_allowed',
+  'invalid_token',
+  'invalid_price',
+  'invalid_stock',
+  'invalid_part',
+  'part_exists',
+  'too_many_proposals',
+  'invalid_qty',
+  'out_of_stock',
+  'approval_needed',
+  'count_mismatch',
   'shop_not_ok',
   'value_too_high',
   'invalid_order',
@@ -430,6 +472,12 @@ export interface BookingClient {
   addPriority(caseId: string, paise: number): Promise<void>;
   /** Approve (visit fee waived, the quote is the bill) or decline (only the visit fee is due) a quote. */
   respondQuote(caseId: string, approve: boolean): Promise<void>;
+  /** The materials of a booking, or null if the expert asked for none. Only what is used is charged. */
+  caseMaterials(caseId: string): Promise<CaseMaterials | null>;
+  /** The materials the chosen services normally need, priced from shops near the home. */
+  materialEstimate(homeId: string, items: { serviceId: string; quantity: number }[]): Promise<MaterialEstimate>;
+  /** Approve or decline a material that waits for the customer (an extra, or a price above what he approved). */
+  decideMaterial(itemId: string, approve: boolean): Promise<void>;
   /** Ask the Fixzeo safety team for help on a live job. Returns the SOS id; pressing again soon returns the same one. */
   raiseSos(jobId: string, where: DeviceLocation | null): Promise<string>;
   /** Approve or decline the expert's request for another day. */
@@ -763,6 +811,8 @@ export interface PaymentReceipt {
   totalPaise: number;
   labourPaise: number;
   partsPaise: number;
+  /** Materials from a shop that were used: billed to the customer, owed by Fixzeo to the shop. */
+  materialsPaise: number;
   /** The pro's share: 80% of labour plus all of the parts. */
   proPaise: number;
   fixzeoPaise: number;
@@ -816,6 +866,7 @@ export interface ShopSuggestion {
 }
 
 export type ShopLinkStatus = 'pending' | 'approved' | 'paused';
+export type ShopOwnerDecision = 'pending' | 'approved' | 'rejected';
 
 /** An expert's link to a partner shop, for the appliances he repairs there. Fixzeo staff approve it. */
 export interface ShopLink {
@@ -824,6 +875,8 @@ export interface ShopLink {
   shopName: string;
   shopAddress: string;
   status: ShopLinkStatus;
+  /** Where the shop owner stands: both the owner and Fixzeo staff must approve. */
+  ownerStatus: ShopOwnerDecision;
   appliances: string[];
   /** Why staff paused it. */
   note: string | null;
@@ -847,7 +900,483 @@ export interface ApplianceSetup {
   shops: LinkableShop[];
 }
 
-export interface ProClient {
+// ---------------------------------------------------------------------------
+// Shop owner (a role inside the expert app): register a shop, send papers, decide who links to it.
+// ---------------------------------------------------------------------------
+export type ShopStatus = 'applied' | 'verifying' | 'active' | 'paused' | 'rejected';
+export type ShopAbility = 'parts' | 'workshop';
+export type ShopDocumentKind = 'licence' | 'gst' | 'id_proof' | 'address_proof' | 'shopfront' | 'bank_proof' | 'other';
+export type ShopCategory = 'electrical' | 'plumbing' | 'carpentry' | 'appliances' | 'hardware' | 'other';
+
+export interface ShopDocument {
+  id: string;
+  kind: ShopDocumentKind;
+  status: 'pending' | 'accepted' | 'rejected';
+  /** Why staff rejected it. */
+  note: string | null;
+}
+
+/** Why a shop is closed right now. */
+export type ShopClosedReason = 'manual' | 'temporary' | 'holiday' | 'schedule';
+
+/** Open or closed right now, worked out on the server in the shop's own time zone. */
+export interface ShopOpenStatus {
+  /** True when open, or when the shop has not set any hours (then `scheduled` is false). */
+  open: boolean;
+  scheduled: boolean;
+  reason: ShopClosedReason | null;
+  /** The owner's note, for a temporary or manual closure. */
+  note: string | null;
+  /** When the shop closes today, if it is open. */
+  closesAt: string | null;
+  /** The next time it opens; null when it reopens only when the owner switches it back. */
+  nextOpen: string | null;
+  timezone: string;
+}
+
+/** Hours for one date: a holiday (closed) or different opening times. */
+export interface ShopSpecialDay {
+  /** YYYY-MM-DD in the shop's time zone. */
+  date: string;
+  closed: boolean;
+  opens: string | null;
+  closes: string | null;
+  note: string | null;
+}
+
+export interface ShopAvailability {
+  timezone: string;
+  manualClosed: boolean;
+  /** End of a temporary closure that is still running. */
+  closedUntil: string | null;
+  closedReason: string | null;
+  schedule: ShopDay[];
+  special: ShopSpecialDay[];
+  status: ShopOpenStatus;
+}
+
+/** Only the parts sent are changed. */
+export interface ShopAvailabilityChange {
+  schedule?: ShopDay[];
+  manualClosed?: boolean;
+  /** ISO time, or null to end a temporary closure. */
+  closedUntil?: string | null;
+  closedReason?: string | null;
+  /** Replaces all upcoming special dates. */
+  special?: { date: string; closed: boolean; opens?: string; closes?: string; note?: string }[];
+}
+
+export interface ShopDay {
+  /** 0 = Sunday. */
+  weekday: number;
+  /** HH:MM, 24 hours. */
+  opens: string;
+  closes: string;
+}
+
+/** A shop the signed-in person owns (or works at), with what the Shop screen needs. */
+export interface MyShop {
+  id: string;
+  name: string;
+  address: string;
+  pincode: string;
+  lat: number;
+  lng: number;
+  phone: string;
+  email: string | null;
+  ownerName: string | null;
+  gstNo: string | null;
+  abilities: ShopAbility[];
+  categories: ShopCategory[];
+  appliances: string[];
+  serviceRadiusM: number;
+  delivers: boolean;
+  status: ShopStatus;
+  /** Why staff paused or rejected it. */
+  note: string | null;
+  submittedAt: string | null;
+  role: 'owner' | 'staff';
+  payoutHolder: string | null;
+  payoutIfsc: string | null;
+  payoutUpi: string | null;
+  payoutAccountLast4: string | null;
+  schedule: ShopDay[];
+  pincodes: string[];
+  documents: ShopDocument[];
+  /** Documents still needed before the application can be sent. */
+  missingDocuments: ShopDocumentKind[];
+  /** Experts waiting for the owner to approve their link. */
+}
+
+/** What the owner types in. On a shop that is already active only phone, email, schedule, serviceRadiusM, delivers and pincodes may change. */
+export interface ShopDetailsInput {
+  name?: string;
+  ownerName?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  pincode?: string;
+  lat?: number;
+  lng?: number;
+  abilities?: ShopAbility[];
+  categories?: ShopCategory[];
+  appliances?: string[];
+  gstNo?: string;
+  serviceRadiusM?: number;
+  delivers?: boolean;
+  payoutHolder?: string;
+  payoutIfsc?: string;
+  payoutUpi?: string;
+  /** Only the last 4 digits are kept. */
+  payoutAccountLast4?: string;
+  schedule?: ShopDay[];
+  pincodes?: string[];
+}
+
+export type MaterialUnit = 'piece' | 'metre' | 'kg' | 'litre' | 'set' | 'pair' | 'box';
+
+/** One catalogue part as a shop sees it: the platform's part plus this shop's own price and stock. */
+export interface ShopCatalogueItem {
+  partId: string;
+  code: string;
+  nameEn: string;
+  nameHi: string;
+  trade: string;
+  unit: MaterialUnit;
+  stocked: boolean;
+  pricePaise: number | null;
+  stockQty: number | null;
+  reservedQty: number | null;
+  isAvailable: boolean | null;
+  brand: string | null;
+}
+
+export interface ShopStockInput {
+  partId: string;
+  pricePaise: number;
+  stockQty: number;
+  available?: boolean;
+  brand?: string;
+}
+
+export interface ShopStockHistory {
+  prices: { oldPricePaise: number | null; newPricePaise: number; at: string }[];
+  moves: { kind: string; stockDelta: number; reservedDelta: number; stockAfter: number; at: string }[];
+}
+
+/** A material a shop asked to add to the catalogue. */
+export interface ShopPartProposal {
+  partId: string;
+  name: string;
+  trade: string;
+  unit: MaterialUnit;
+  status: 'pending_review' | 'active' | 'rejected' | 'merged';
+  note: string | null;
+  mergedIntoName: string | null;
+  createdAt: string;
+}
+
+export interface MaterialNeed {
+  partId: string;
+  qty: number;
+}
+
+/** A shop that can supply some or all of the parts an expert needs, nearest and best first. */
+export interface MaterialShopOption {
+  shopId: string;
+  name: string;
+  address: string;
+  pincode: string;
+  phone: string;
+  delivers: boolean;
+  distanceM: number;
+  /** Null when the shop has not set its hours. */
+  openNow: boolean | null;
+  /** Today's closing time when open. */
+  closesAt: string | null;
+  /** When a closed shop opens next; null if the owner has to switch it back on. */
+  nextOpen: string | null;
+  closedReason: ShopClosedReason | null;
+  allCovered: boolean;
+  covered: number;
+  /** Price of the lines the shop can fully supply. */
+  totalPaise: number;
+  lines: { partId: string; qty: number; pricePaise: number | null; availableQty: number; enough: boolean }[];
+}
+
+export interface ShopsForMaterialsQuery {
+  lat: number;
+  lng: number;
+  items: MaterialNeed[];
+  pincode?: string;
+  /** 'nearest' (default) or 'cheapest': the lowest total first among shops that cover the same parts. */
+  sort?: 'nearest' | 'cheapest';
+  limit?: number;
+  /** Closed shops are left out unless this is set; then they come last. */
+  includeClosed?: boolean;
+}
+
+export type MaterialItemStatus =
+  | 'requested'
+  | 'awaiting_shop'
+  | 'reserved'
+  | 'ready'
+  | 'issued'
+  | 'partially_consumed'
+  | 'consumed'
+  | 'return_requested'
+  | 'return_received'
+  | 'return_verified'
+  | 'cancelled'
+  | 'disputed';
+
+/** One material on a booking, from request to use or return. Quantities are in the part's unit. */
+export interface MaterialItem {
+  id: string;
+  partId: string;
+  nameEn: string;
+  nameHi: string;
+  unit: MaterialUnit;
+  status: MaterialItemStatus;
+  /** Added after the customer approved the list: needs the customer's approval first. */
+  extra: boolean;
+  qtyNeeded: number;
+  qtyConfirmed: number;
+  qtyHanded: number | null;
+  qtyReceived: number | null;
+  qtyIssued: number;
+  qtyConsumed: number;
+  qtyReturnSent: number;
+  qtyReturnReceived: number;
+  estUnitPricePaise: number | null;
+  /** The shop's price when the item was handed over: what the customer pays per unit used. */
+  issuePricePaise: number | null;
+  approvedQty: number | null;
+  /** The price the customer approved per unit, or null if none is fixed. */
+  approvedUnitPricePaise: number | null;
+  /** Waits for the customer: an extra, or a shop price above what he approved. */
+  approvalNeeded: boolean;
+  orderId: string | null;
+  shopId: string | null;
+  shopName: string | null;
+  /** Only for the expert and staff, never the customer. */
+  shopAddress: string | null;
+  shopPhone: string | null;
+  reserveUntil: string | null;
+  /** The shop belongs to the expert on the job. Shown to the customer too. */
+  ownShop: boolean;
+  /** While a shop has the request: when it must answer by (else the item goes back to the expert). */
+  respondBy: string | null;
+  /** A shop declined this item or let it time out, so it is waiting for another shop. */
+  shopDeclined: boolean;
+  /** Shops that may not be offered this item again. Expert and staff only. */
+  excludedShopIds: string[];
+}
+
+export interface CaseMaterials {
+  requestId: string;
+  status: 'open' | 'closed' | 'cancelled';
+  origin: 'service' | 'quote';
+  approvedAt: string | null;
+  /** Used quantity times issue price, summed. Only what was used is charged. */
+  billablePaise: number;
+  items: MaterialItem[];
+}
+
+/** One material a booked service normally needs, with what it would cost from the shops near the home. */
+export interface EstimatedMaterial {
+  partId: string;
+  nameEn: string;
+  nameHi: string;
+  unit: MaterialUnit;
+  qty: number;
+  /** The lowest price at an eligible shop nearby, or null when no shop has it in stock. */
+  unitPricePaise: number | null;
+  totalPaise: number | null;
+  available: boolean;
+}
+
+/** An estimate, never a confirmed price: it is confirmed only when the expert picks a shop. */
+export interface MaterialEstimate {
+  basis: 'estimated';
+  materials: EstimatedMaterial[];
+  estimatedPaise: number;
+  /** False when a material has no shop with stock nearby: the total then leaves it out. */
+  complete: boolean;
+}
+
+/** A material the booked services need that the expert has not requested yet. */
+export interface SuggestedMaterial {
+  partId: string;
+  nameEn: string;
+  nameHi: string;
+  unit: MaterialUnit;
+  qty: number;
+}
+
+export interface ShopLedgerEntry {
+  id: number;
+  kind: 'sale' | 'return' | 'commission' | 'adjustment';
+  /** Positive: Fixzeo owes the shop. Negative: it reduces what is owed. */
+  amountPaise: number;
+  createdAt: string;
+  item: string | null;
+  settled: boolean;
+}
+
+export interface ShopSettlement {
+  id: string;
+  amountPaise: number;
+  status: 'pending' | 'processing' | 'paid' | 'failed' | 'cancelled';
+  /** The reference of the transfer, once staff have recorded one. */
+  reference: string | null;
+  createdAt: string;
+  paidAt: string | null;
+}
+
+export interface ShopLedger {
+  unsettledPaise: number;
+  settledPaise: number;
+  /** 'unset' until the business decides how often shops are paid. */
+  frequency: string;
+  entries: ShopLedgerEntry[];
+  settlements: ShopSettlement[];
+}
+
+export interface ShopOrderItem {
+  id: string;
+  nameEn: string;
+  nameHi: string;
+  unit: MaterialUnit;
+  status: MaterialItemStatus;
+  qtyNeeded: number;
+  qtyConfirmed: number;
+  qtyHanded: number | null;
+  qtyIssued: number;
+  qtyConsumed: number;
+  qtyReturnSent: number;
+  qtyReturnReceived: number;
+  unitPricePaise: number | null;
+  extra: boolean;
+  approvalNeeded: boolean;
+  /** While waiting for the shop: the time by which it must answer. */
+  respondBy: string | null;
+}
+
+export interface ShopOrder {
+  orderId: string;
+  status: 'awaiting_shop' | 'confirmed' | 'ready' | 'collected' | 'closed' | 'cancelled' | 'disputed';
+  createdAt: string;
+  reserveUntil: string | null;
+  proName: string;
+  /** The expert on the order belongs to this shop. */
+  ownShop: boolean;
+  items: ShopOrderItem[];
+}
+
+export type NotificationKind = 'job_offer' | 'material_order' | 'material_update' | 'repair_update' | 'business_status';
+
+/** One entry of the in-app inbox. The text is built in the app from kind and params. */
+export interface AppNotification {
+  id: string;
+  kind: NotificationKind;
+  params: Record<string, unknown>;
+  createdAt: string;
+  read: boolean;
+}
+
+/** What the badges show. shopOrders / shopRepairs are keyed by shop id. */
+export interface NotificationCounts {
+  unread: number;
+  offers: number;
+  /** Material requests waiting for the shop to answer. */
+  shopOrders: Record<string, number>;
+  /** Repairs at the workshop that are not finished. */
+  shopRepairs: Record<string, number>;
+}
+
+/** A repair sent to a workshop, as its owner sees it: no customer details. */
+export interface ShopRepair {
+  orderId: string;
+  status: string;
+  appliances: string[];
+  proName: string;
+  declaredValuePaise: number;
+  promisedDays: number | null;
+  dueAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  stages: { stage: string; at: string }[];
+}
+
+export interface ShopClient {
+  /** The shops this person owns or works at (empty for most people). */
+  myShops(): Promise<MyShop[]>;
+  /** Register a new shop. Name, phone, address, pincode, lat, lng and abilities are required. Returns its id. */
+  registerShop(input: ShopDetailsInput & Required<Pick<ShopDetailsInput, 'name' | 'phone' | 'address' | 'pincode' | 'lat' | 'lng' | 'abilities'>>): Promise<string>;
+  updateShop(shopId: string, input: ShopDetailsInput): Promise<void>;
+  /** Upload a photo of a document and attach it to the shop. */
+  addShopDocument(shopId: string, kind: ShopDocumentKind, photo: PhotoFile): Promise<void>;
+  /** Send the application for review (needs the three basic documents, owner name, payout details and opening hours). */
+  submitShop(shopId: string): Promise<void>;
+  /** Every active catalogue part with this shop's own price and stock (stocked ones first). */
+  shopCatalogue(shopId: string, query?: string, trade?: string): Promise<ShopCatalogueItem[]>;
+  /** Set (or change) the shop's price and stock for a part. The shop must be active. */
+  setShopStock(shopId: string, input: ShopStockInput): Promise<void>;
+  removeShopStock(shopId: string, partId: string): Promise<void>;
+  shopStockHistory(shopId: string, partId: string): Promise<ShopStockHistory>;
+  /** Ask staff to add a material the catalogue lacks. Returns its id. */
+  proposePart(shopId: string, input: { name: string; trade: string; unit?: MaterialUnit }): Promise<string>;
+  shopProposals(shopId: string): Promise<ShopPartProposal[]>;
+  /** Experts: active shops near a job that stock the parts, ranked. */
+  shopsForMaterials(query: ShopsForMaterialsQuery): Promise<MaterialShopOption[]>;
+
+  // Expert: the materials of a booking
+  /** Ask for materials on an active job. Returns the request id (one per booking). */
+  requestMaterials(jobId: string, items: MaterialNeed[], origin?: 'service' | 'quote'): Promise<string>;
+  /** Send the waiting items (or the chosen ones) to one shop. Returns the order id. */
+  chooseMaterialShop(requestId: string, shopId: string, itemIds?: string[]): Promise<string>;
+  /** Say how much you have used so far (it can only go up). */
+  reportMaterialUse(itemId: string, consumed: number): Promise<void>;
+  /** Bring back everything not used. */
+  returnMaterial(itemId: string): Promise<void>;
+  /** Say how much you received from the shop. The shop counts too; the same number issues it. */
+  receiveMaterial(itemId: string, qty: number): Promise<void>;
+  cancelMaterialItem(itemId: string): Promise<void>;
+  caseMaterials(caseId: string): Promise<CaseMaterials | null>;
+  /** The materials the job's services need that are not requested yet. */
+  suggestedMaterials(jobId: string): Promise<SuggestedMaterial[]>;
+  /** What Fixzeo owes the shop for materials used, and the settlements. Records only: no payout happens here. */
+  shopLedger(shopId: string): Promise<ShopLedger>;
+  /** Weekly hours, special dates, closures and the status right now. */
+  shopAvailability(shopId: string): Promise<ShopAvailability>;
+  setShopAvailability(shopId: string, change: ShopAvailabilityChange): Promise<void>;
+
+  // Notifications (any signed-in user)
+  notifications(limit?: number, before?: string): Promise<AppNotification[]>;
+  notificationCounts(): Promise<NotificationCounts>;
+  /** With no ids, marks everything read. Returns how many changed. */
+  markNotificationsRead(ids?: string[]): Promise<number>;
+  registerPushToken(token: string, platform: 'ios' | 'android'): Promise<void>;
+  unregisterPushToken(token: string): Promise<void>;
+  /** Calls back when a new notification arrives for this user (realtime). Returns a function that stops listening. */
+  onNotification(listener: () => void): () => void;
+
+  /** The repairs sent to a workshop you belong to (read-only: the expert on the job records the work). */
+  shopRepairs(shopId: string, open?: boolean): Promise<ShopRepair[]>;
+
+  // Shop: incoming orders
+  shopOrders(shopId: string, open?: boolean): Promise<ShopOrder[]>;
+  confirmMaterialItem(itemId: string, qty: number): Promise<void>;
+  declineMaterialItem(itemId: string): Promise<void>;
+  markOrderReady(orderId: string): Promise<void>;
+  /** Say how much you handed over. The expert counts too; the same number issues it. */
+  handOverMaterial(itemId: string, qty: number): Promise<void>;
+  /** Count what came back. A full, undamaged return goes back into stock; anything else goes to staff. */
+  receiveMaterialReturn(itemId: string, qty: number, ok?: boolean): Promise<void>;
+}
+
+export interface ProClient extends ShopClient {
   /** Null when the person has not applied as a pro. */
   getProfile(): Promise<ProProfile | null>;
   apply(fullName: string, trades: Trade[]): Promise<void>;

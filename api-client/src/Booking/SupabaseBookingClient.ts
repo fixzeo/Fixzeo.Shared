@@ -1,8 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CaseStatus, CityTier, JobType, Trade } from '@fixzeo/shared';
 
-import { BookingError, createRandomUuid, type ApplianceType, type Booking, type BookingAppliance, type BookingClient, type BookingPayment, type CasePhotoKind, type WarrantyClaim, type CatalogService, type HomeSummary, type ExtensionReason, type JobStatus, type LiveStatus, type NowAvailability } from './BookingTypes';
+import { BookingError, createRandomUuid, type ApplianceType, type Booking, type BookingAppliance, type BookingClient, type BookingPayment, type MaterialUnit, type CasePhotoKind, type WarrantyClaim, type CatalogService, type HomeSummary, type ExtensionReason, type JobStatus, type LiveStatus, type NowAvailability } from './BookingTypes';
 import { toGeography } from './Geo';
+import { mapCaseMaterials, type RawCaseMaterials } from './ShopApi';
 import { createWorkshopApi } from './WorkshopApi';
 
 export { run as runSupabaseQuery };
@@ -397,6 +398,39 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
     async respondQuote(caseId, approve) {
       await run(supabase.rpc('respond_quote', { p_case_id: caseId, p_approve: approve }));
     },
+    async caseMaterials(caseId) {
+      return mapCaseMaterials((await run(supabase.rpc('case_materials', { p_case_id: caseId }))) as RawCaseMaterials | null);
+    },
+    async materialEstimate(homeId, items) {
+      const raw = (await run(
+        supabase.rpc('material_estimate', {
+          p_home_id: homeId,
+          p_items: items.map((i) => ({ service_id: i.serviceId, quantity: i.quantity })),
+        }),
+      )) as {
+        estimated_paise: number;
+        complete: boolean;
+        materials: { part_id: string; name_en: string; name_hi: string; unit: MaterialUnit; qty: number; unit_price_paise: number | null; total_paise: number | null; available: boolean }[];
+      };
+      return {
+        basis: 'estimated',
+        estimatedPaise: Number(raw.estimated_paise),
+        complete: raw.complete,
+        materials: raw.materials.map((m) => ({
+          partId: m.part_id,
+          nameEn: m.name_en,
+          nameHi: m.name_hi,
+          unit: m.unit,
+          qty: Number(m.qty),
+          unitPricePaise: m.unit_price_paise,
+          totalPaise: m.total_paise,
+          available: m.available,
+        })),
+      };
+    },
+    async decideMaterial(itemId, approve) {
+      await run(supabase.rpc('customer_decide_material', { p_item_id: itemId, p_approve: approve }));
+    },
     async raiseSos(jobId, where) {
       return run(
         supabase.rpc('raise_sos', {
@@ -487,5 +521,5 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
 /** Used in release builds without a backend: every call fails clearly. */
 export function createUnconfiguredBookingClient(): BookingClient {
   const fail = () => Promise.reject(new BookingError('not_configured'));
-  return { getHomes: fail, getCatalog: fail, mostBookedServices: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail, nowAvailability: fail, retryNowSearch: fail, moveNowToSlot: fail, addPriority: fail, respondQuote: fail, raiseSos: fail, respondExtension: fail, liveLocation: fail, pinHome: fail, rateJob: fail, reportProblem: fail, attachPhotos: fail, offerToPreferredPro: fail, applianceTypes: fail, applianceCoverage: fail, workshop: fail, respondWorkshop: fail };
+  return { getHomes: fail, getCatalog: fail, mostBookedServices: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail, nowAvailability: fail, retryNowSearch: fail, moveNowToSlot: fail, addPriority: fail, respondQuote: fail, caseMaterials: fail, materialEstimate: fail, decideMaterial: fail, raiseSos: fail, respondExtension: fail, liveLocation: fail, pinHome: fail, rateJob: fail, reportProblem: fail, attachPhotos: fail, offerToPreferredPro: fail, applianceTypes: fail, applianceCoverage: fail, workshop: fail, respondWorkshop: fail };
 }

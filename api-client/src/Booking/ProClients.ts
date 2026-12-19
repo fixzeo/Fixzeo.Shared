@@ -4,6 +4,7 @@ import { isBookableSlot, splitLabour, type CaseStatus, type JobType, type Trade 
 import type { KeyValueStorage, Session } from '../Auth/AuthTypes';
 import { DEV_APPLIANCE_TYPES, getDevCatalog } from './DevCatalog';
 import { runSupabaseQuery as run, toBookingAppliances } from './SupabaseBookingClient';
+import { createShopApi } from './ShopApi';
 import { createWorkshopApi } from './WorkshopApi';
 import {
   BookingError,
@@ -51,6 +52,7 @@ const PHOTO_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 
 
 export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
   const workshopApi = createWorkshopApi(supabase, run);
+  const shopApi = createShopApi(supabase, run);
   async function userId() {
     const { data } = await supabase.auth.getSession();
     if (!data.session) throw new BookingError('unknown', 'Not signed in');
@@ -305,7 +307,7 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
     async applianceSetup() {
       const raw = (await run(supabase.rpc('pro_appliance_setup'))) as {
         types: string[];
-        links: { id: string; shop_id: string; shop_name: string; shop_address: string; status: ShopLink['status']; appliances: string[]; note: string | null }[];
+        links: { id: string; shop_id: string; shop_name: string; shop_address: string; status: ShopLink['status']; owner_status: ShopLink['ownerStatus']; appliances: string[]; note: string | null }[];
         shops: { id: string; name: string; address: string; hours: string | null; phone: string; appliances: string[] }[];
       };
       const catalogue = (await run(supabase.from('appliance_types').select('code, name_en, name_hi').eq('is_active', true).order('sort_order'))) as unknown as {
@@ -322,6 +324,7 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
           shopName: l.shop_name,
           shopAddress: l.shop_address,
           status: l.status,
+          ownerStatus: l.owner_status,
           appliances: l.appliances,
           note: l.note,
         })),
@@ -337,6 +340,7 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
     async cancelShopLink(linkId) {
       await run(supabase.rpc('pro_cancel_link', { p_link_id: linkId }));
     },
+    ...shopApi,
     workshopShops: (jobId) => workshopApi.shops(jobId),
     proposeWorkshop: (jobId, shopId, valuePaise) => workshopApi.propose(jobId, shopId, valuePaise),
     workshop: (caseId) => workshopApi.read(caseId),
@@ -371,10 +375,11 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
         total_paise: number;
         labour_paise: number;
         parts_paise: number;
+        materials_paise: number;
         pro_paise: number;
         fixzeo_paise: number;
       };
-      return { method: r.method, totalPaise: r.total_paise, labourPaise: r.labour_paise, partsPaise: r.parts_paise, proPaise: r.pro_paise, fixzeoPaise: r.fixzeo_paise };
+      return { method: r.method, totalPaise: r.total_paise, labourPaise: r.labour_paise, partsPaise: r.parts_paise, materialsPaise: r.materials_paise ?? 0, proPaise: r.pro_paise, fixzeoPaise: r.fixzeo_paise };
     },
     async earnings() {
       const e = (await run(supabase.rpc('pro_earnings'))) as {
@@ -1079,7 +1084,7 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
       return {
         catalogue: DEV_APPLIANCE_TYPES,
         types: state.types,
-        links: state.links.map<ShopLink>((l) => ({ id: l.id, shopId: l.shopId, shopName: l.shopName, shopAddress: l.shopAddress, status: l.status, appliances: l.appliances, note: null })),
+        links: state.links.map<ShopLink>((l) => ({ id: l.id, shopId: l.shopId, shopName: l.shopName, shopAddress: l.shopAddress, status: l.status, ownerStatus: 'approved', appliances: l.appliances, note: null })),
         shops: DEV_WORKSHOPS,
       };
     },
@@ -1104,6 +1109,57 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
       state.links = state.links.filter((l) => l.id !== linkId);
       await writeAppliances(state);
     },
+    // Shop registration needs the real server (documents, staff approval); the demo has no shops.
+    async myShops() {
+      return [];
+    },
+    registerShop: () => Promise.reject(new BookingError('not_configured')),
+    updateShop: () => Promise.reject(new BookingError('not_configured')),
+    addShopDocument: () => Promise.reject(new BookingError('not_configured')),
+    submitShop: () => Promise.reject(new BookingError('not_configured')),
+    async shopCatalogue() {
+      return [];
+    },
+    setShopStock: () => Promise.reject(new BookingError('not_configured')),
+    removeShopStock: () => Promise.reject(new BookingError('not_configured')),
+    async shopStockHistory() {
+      return { prices: [], moves: [] };
+    },
+    proposePart: () => Promise.reject(new BookingError('not_configured')),
+    async shopProposals() {
+      return [];
+    },
+    async shopsForMaterials() {
+      return [];
+    },
+    requestMaterials: () => Promise.reject(new BookingError('not_configured')),
+    chooseMaterialShop: () => Promise.reject(new BookingError('not_configured')),
+    reportMaterialUse: () => Promise.reject(new BookingError('not_configured')),
+    returnMaterial: () => Promise.reject(new BookingError('not_configured')),
+    receiveMaterial: () => Promise.reject(new BookingError('not_configured')),
+    cancelMaterialItem: () => Promise.reject(new BookingError('not_configured')),
+    async caseMaterials() {
+      return null;
+    },
+    suggestedMaterials: async () => [],
+    shopLedger: () => Promise.reject(new BookingError('not_configured')),
+    shopAvailability: () => Promise.reject(new BookingError('not_configured')),
+    setShopAvailability: () => Promise.reject(new BookingError('not_configured')),
+    notifications: async () => [],
+    notificationCounts: async () => ({ unread: 0, offers: 0, shopOrders: {}, shopRepairs: {} }),
+    markNotificationsRead: async () => 0,
+    registerPushToken: async () => undefined,
+    unregisterPushToken: async () => undefined,
+    onNotification: () => () => undefined,
+    shopRepairs: async () => [],
+    async shopOrders() {
+      return [];
+    },
+    confirmMaterialItem: () => Promise.reject(new BookingError('not_configured')),
+    declineMaterialItem: () => Promise.reject(new BookingError('not_configured')),
+    markOrderReady: () => Promise.reject(new BookingError('not_configured')),
+    handOverMaterial: () => Promise.reject(new BookingError('not_configured')),
+    receiveMaterialReturn: () => Promise.reject(new BookingError('not_configured')),
     // The workshop flow is not simulated in the demo: it needs the real server (codes, photos and shops).
     async workshopShops() {
       return [];
@@ -1173,7 +1229,7 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
         };
         await storage.setItem(`${await key()}.payments`, JSON.stringify([payment, ...(await readPayments())]));
       }
-      return { method: 'cash', totalPaise: bill.totalPaise, labourPaise: labour, partsPaise: bill.partsPaise, proPaise, fixzeoPaise: bill.totalPaise - proPaise } satisfies PaymentReceipt;
+      return { method: 'cash', totalPaise: bill.totalPaise, labourPaise: labour, partsPaise: bill.partsPaise, materialsPaise: 0, proPaise, fixzeoPaise: bill.totalPaise - proPaise } satisfies PaymentReceipt;
     },
     async earnings() {
       const payments = await readPayments();
@@ -1434,6 +1490,42 @@ export function createUnconfiguredProClient(): ProClient {
     setAppliances: fail,
     requestShopLink: fail,
     cancelShopLink: fail,
+    myShops: fail,
+    registerShop: fail,
+    updateShop: fail,
+    addShopDocument: fail,
+    submitShop: fail,
+    shopCatalogue: fail,
+    setShopStock: fail,
+    removeShopStock: fail,
+    shopStockHistory: fail,
+    proposePart: fail,
+    shopProposals: fail,
+    shopsForMaterials: fail,
+    requestMaterials: fail,
+    chooseMaterialShop: fail,
+    reportMaterialUse: fail,
+    returnMaterial: fail,
+    receiveMaterial: fail,
+    cancelMaterialItem: fail,
+    caseMaterials: fail,
+    suggestedMaterials: fail,
+    shopLedger: fail,
+    shopAvailability: fail,
+    setShopAvailability: fail,
+    notifications: fail,
+    notificationCounts: fail,
+    markNotificationsRead: fail,
+    registerPushToken: fail,
+    unregisterPushToken: fail,
+    onNotification: () => () => undefined,
+    shopRepairs: fail,
+    shopOrders: fail,
+    confirmMaterialItem: fail,
+    declineMaterialItem: fail,
+    markOrderReady: fail,
+    handOverMaterial: fail,
+    receiveMaterialReturn: fail,
     workshopShops: fail,
     proposeWorkshop: fail,
     workshop: fail,

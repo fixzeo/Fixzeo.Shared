@@ -229,6 +229,14 @@ export function createDevBookingClient({
       found.status = 'cancelled';
       await writeBookings(list);
     },
+    // Materials from partner shops need the real server.
+    async caseMaterials() {
+      return null;
+    },
+    async materialEstimate() {
+      return { basis: 'estimated' as const, materials: [], estimatedPaise: 0, complete: true };
+    },
+    decideMaterial: () => Promise.reject(new BookingError('not_configured')),
     // Same rules as respond_quote(): only a waiting quote can be decided.
     async respondQuote(caseId, approve) {
       await wait();
