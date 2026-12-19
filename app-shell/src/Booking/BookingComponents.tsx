@@ -15,6 +15,7 @@ const TRADE_TINTS: Record<Trade, keyof Theme['tints']> = {
   waterproofing: 'blue',
   cleaning: 'green',
   furniture_assembly: 'purple',
+  appliances: 'blue',
 };
 
 /** The trade's category colours: a soft tile and a matching icon colour. */

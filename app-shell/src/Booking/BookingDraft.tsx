@@ -1,4 +1,4 @@
-import { useBookingQuery, type CatalogService, type HomeSummary } from '@fixzeo/api-client';
+import { useBookingQuery, type ApplianceInput, type CatalogService, type HomeSummary } from '@fixzeo/api-client';
 import { MIN_BOOKING_PAISE, type Trade } from '@fixzeo/shared';
 import { createContext, use, useCallback, useMemo, useState, type ReactNode } from 'react';
 
@@ -6,7 +6,7 @@ import { createContext, use, useCallback, useMemo, useState, type ReactNode } fr
  * Trades the customer app can show, in catalogue order. Each is shown only while it has at least
  * one visible service (staff switch services and categories on and off in the admin app).
  */
-export const BOOKABLE_TRADES = ['electrical', 'plumbing', 'carpentry', 'furniture_assembly', 'waterproofing'] as const satisfies readonly Trade[];
+export const BOOKABLE_TRADES = ['electrical', 'plumbing', 'carpentry', 'furniture_assembly', 'waterproofing', 'appliances'] as const satisfies readonly Trade[];
 export type BookableTrade = (typeof BOOKABLE_TRADES)[number];
 
 export function isBookableTrade(value: unknown): value is BookableTrade {
@@ -25,6 +25,8 @@ interface Draft {
   when: 'now' | 'slot' | null;
   slotStart: string | null;
   homeId: string | null;
+  /** The appliances to repair (appliance bookings only). */
+  appliances: ApplianceInput[];
 }
 
 const EMPTY: Draft = {
@@ -35,6 +37,7 @@ const EMPTY: Draft = {
   when: null,
   slotStart: null,
   homeId: null,
+  appliances: [],
 };
 
 interface BookingDraftValue {
@@ -53,6 +56,9 @@ interface BookingDraftValue {
   /** Start a quick-fix booking for a trade (no change if one for that trade is already in progress). */
   startQuickFix: (trade: BookableTrade) => void;
   startProblem: (trade: BookableTrade | null) => void;
+  /** Start (or carry on) an appliance booking: a scheduled inspection visit for one to five appliances. */
+  startAppliances: () => void;
+  setAppliances: (appliances: ApplianceInput[]) => void;
   setTrade: (trade: BookableTrade) => void;
   setQuantity: (serviceId: string, quantity: number) => void;
   setDescription: (text: string) => void;
@@ -121,6 +127,19 @@ export function BookingDraftProvider({ children }: { children: ReactNode }) {
       slotStart: d.when === 'slot' ? d.slotStart : null,
     }));
   }, []);
+  const startAppliances = useCallback(() => {
+    setDraft((d) => ({
+      ...EMPTY,
+      homeId: d.homeId,
+      mode: 'problem',
+      trade: 'appliances',
+      appliances: d.mode === 'problem' && d.trade === 'appliances' ? d.appliances : [],
+      // An inspection visit is always scheduled.
+      when: d.when === 'slot' ? 'slot' : null,
+      slotStart: d.when === 'slot' ? d.slotStart : null,
+    }));
+  }, []);
+  const setAppliances = useCallback((appliances: ApplianceInput[]) => setDraft((d) => ({ ...d, appliances })), []);
   const setTrade = useCallback((trade: BookableTrade) => setDraft((d) => ({ ...d, trade })), []);
   const setQuantity = useCallback((serviceId: string, quantity: number) => {
     setDraft((d) => {
@@ -169,6 +188,8 @@ export function BookingDraftProvider({ children }: { children: ReactNode }) {
       reload: data.reload,
       startQuickFix,
       startProblem,
+      startAppliances,
+      setAppliances,
       setTrade,
       setQuantity,
       setDescription,
@@ -182,7 +203,7 @@ export function BookingDraftProvider({ children }: { children: ReactNode }) {
       total,
       meetsMinimum: draft.mode === 'problem' || (total ?? 0) >= MIN_BOOKING_PAISE,
     };
-  }, [draft, homes, home, catalog, mostBookedIds, data.loading, data.data, data.error, data.reload, startQuickFix, startProblem, setTrade, setQuantity, setDescription, setSlot, setNow, startWithService, setHome, reset]);
+  }, [draft, homes, home, catalog, mostBookedIds, data.loading, data.data, data.error, data.reload, startQuickFix, startProblem, startAppliances, setAppliances, setTrade, setQuantity, setDescription, setSlot, setNow, startWithService, setHome, reset]);
 
   return <Ctx value={value}>{children}</Ctx>;
 }

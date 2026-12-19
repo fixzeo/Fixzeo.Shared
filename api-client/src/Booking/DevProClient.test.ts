@@ -150,4 +150,23 @@ describe('dev pro client', () => {
     expect(shops[0]!.detourM).toBeLessThanOrEqual(shops[shops.length - 1]!.detourM);
     await expect(pro.nearbyShops('other-job')).rejects.toBeInstanceOf(BookingError);
   });
+  it('picks appliances, links to a partner shop, and is approved by staff later', async () => {
+    await pro.apply('Ravi Teja', ['electrical']);
+    await expect(pro.setAppliances(['toaster'])).rejects.toEqual(new BookingError('invalid_appliances'));
+    await expect(pro.requestShopLink('dev-shop-w1', ['grinder'])).rejects.toEqual(new BookingError('invalid_appliances'));
+    await pro.setAppliances(['grinder', 'mixer', 'fridge']);
+    let setup = await pro.applianceSetup();
+    expect(setup.types).toEqual(['grinder', 'mixer', 'fridge']);
+    expect(setup.shops.length).toBeGreaterThan(0);
+    await expect(pro.requestShopLink('dev-shop-w1', ['fridge'])).rejects.toEqual(new BookingError('invalid_appliances'));
+    await pro.requestShopLink('dev-shop-w1', ['grinder', 'mixer']);
+    await expect(pro.requestShopLink('dev-shop-w1', ['grinder'])).rejects.toEqual(new BookingError('link_exists'));
+    setup = await pro.applianceSetup();
+    expect(setup.links.map((l) => l.status)).toEqual(['pending']);
+    later(11_000);
+    setup = await pro.applianceSetup();
+    expect(setup.links.map((l) => l.status)).toEqual(['approved']);
+    await pro.cancelShopLink(setup.links[0]!.id);
+    expect((await pro.applianceSetup()).links).toEqual([]);
+  });
 });

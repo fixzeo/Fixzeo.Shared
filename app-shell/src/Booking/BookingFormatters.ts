@@ -3,6 +3,13 @@ import type { Language, useTranslation } from '@fixzeo/i18n';
 import { toIstDateString, getIstHour, formatSlotHours } from '@fixzeo/shared';
 
 type TFunction = ReturnType<typeof useTranslation>['t'];
+/**
+ * The translation function typed loosely. The strings now have so many keys that TypeScript gives up
+ * ("excessively deep") on checking each key literal in these helpers; the keys used here are plain
+ * literals that exist in every language file.
+ */
+type LooseT = (key: string, options?: Record<string, unknown>) => string;
+const loose = (t: TFunction) => t as unknown as LooseT;
 
 export function getLocalizedText(text: LocalText, language: Language) {
   return text[language] || text.en;
@@ -16,19 +23,18 @@ export function getDaysFromToday(date: string, now: Date = new Date()) {
 /** "Today", "Tomorrow" or "Wed, 9 Dec" for an IST date (YYYY-MM-DD). */
 export function formatRelativeDay(date: string, t: TFunction, now: Date = new Date()) {
   const offset = getDaysFromToday(date, now);
-  if (offset === 0) return t('book.slot.today');
-  if (offset === 1) return t('book.slot.tomorrow');
+  if (offset === 0) return loose(t)('book.slot.today');
+  if (offset === 1) return loose(t)('book.slot.tomorrow');
   return formatCalendarDate(date, t);
 }
 
 /** "Wed, 9 Dec" for an IST date (YYYY-MM-DD), always as a date. */
 export function formatCalendarDate(date: string, t: TFunction) {
   const d = new Date(`${date}T00:00:00Z`);
-  return t('dates.dayMonth', {
-    weekday: t('dates.weekdays').split(',')[d.getUTCDay()],
-    day: d.getUTCDate(),
-    month: t('dates.months').split(',')[d.getUTCMonth()],
-  });
+  const tr = loose(t);
+  const weekday = tr('dates.weekdays').split(',')[d.getUTCDay()];
+  const month = tr('dates.months').split(',')[d.getUTCMonth()];
+  return tr('dates.dayMonth', { weekday, day: d.getUTCDate(), month });
 }
 
 /** "Tomorrow, 10 am – 12 pm" for a slot start instant. */
@@ -47,11 +53,11 @@ export function formatBookedAt(createdAt: string, t: TFunction, now: Date = new 
 export function translateHomeLabel(label: string, t: TFunction) {
   switch (label) {
     case 'Home':
-      return t('onboarding.address.labelHome');
+      return loose(t)('onboarding.address.labelHome');
     case 'Office':
-      return t('onboarding.address.labelOffice');
+      return loose(t)('onboarding.address.labelOffice');
     case 'Other':
-      return t('onboarding.address.labelOther');
+      return loose(t)('onboarding.address.labelOther');
     default:
       return label;
   }

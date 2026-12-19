@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CaseStatus, CityTier, JobType, Trade } from '@fixzeo/shared';
 
-import { BookingError, createRandomUuid, type Booking, type BookingClient, type BookingPayment, type CasePhotoKind, type WarrantyClaim, type CatalogService, type HomeSummary, type ExtensionReason, type JobStatus, type LiveStatus, type NowAvailability } from './BookingTypes';
+import { BookingError, createRandomUuid, type ApplianceType, type Booking, type BookingAppliance, type BookingClient, type BookingPayment, type CasePhotoKind, type WarrantyClaim, type CatalogService, type HomeSummary, type ExtensionReason, type JobStatus, type LiveStatus, type NowAvailability } from './BookingTypes';
 import { toGeography } from './Geo';
 
 export { run as runSupabaseQuery };
@@ -39,8 +39,29 @@ const CASE_COLUMNS = `
   payment:job_payments(status, method, total_paise, collected_at),
   rating:job_ratings(stars, tags, comment),
   claims:warranty_claims(id, status, description, resolution_note, created_at),
-  photos:case_photos(path, kind)
+  photos:case_photos(path, kind),
+  appliances:case_appliances(appliance_type, brand, age_years, problem, type:appliance_types(name_en, name_hi, sort_order))
 `;
+
+type ApplianceRow = {
+  appliance_type: string;
+  brand: string | null;
+  age_years: number | null;
+  problem: string;
+  type: { name_en: string; name_hi: string; sort_order: number } | null;
+};
+
+export function toBookingAppliances(rows: ApplianceRow[] | null): BookingAppliance[] {
+  return [...(rows ?? [])]
+    .sort((a, b) => (a.type?.sort_order ?? 0) - (b.type?.sort_order ?? 0))
+    .map((a) => ({
+      type: a.appliance_type,
+      name: { en: a.type?.name_en ?? a.appliance_type, hi: a.type?.name_hi ?? a.appliance_type },
+      brand: a.brand,
+      ageYears: a.age_years,
+      problem: a.problem,
+    }));
+}
 
 type ItemRow = {
   service_id: string;
@@ -98,6 +119,7 @@ interface CaseRow {
   rating: RatingRow | RatingRow[] | null;
   claims: ClaimRow[] | null;
   photos: { path: string; kind: CasePhotoKind }[] | null;
+  appliances: ApplianceRow[] | null;
 }
 
 function toBooking(row: CaseRow): Booking {
@@ -146,6 +168,7 @@ function toBooking(row: CaseRow): Booking {
       .map((c) => ({ id: c.id, status: c.status, description: c.description, resolutionNote: c.resolution_note, createdAt: c.created_at })),
     // Links are made in getBooking (they need a round trip); lists never show photos.
     photos: [],
+    appliances: toBookingAppliances(row.appliances),
   };
 }
 
@@ -248,7 +271,30 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
       return booking;
     },
 
+    async applianceTypes() {
+      const rows = await run(supabase.from('appliance_types').select('code, name_en, name_hi').eq('is_active', true).order('sort_order'));
+      return (rows as unknown as { code: string; name_en: string; name_hi: string }[]).map((r) => ({
+        code: r.code,
+        name: { en: r.name_en, hi: r.name_hi },
+      }));
+    },
+
+    async applianceCoverage() {
+      return ((await run(supabase.rpc('appliance_coverage'))) ?? []) as string[];
+    },
+
     async book(b) {
+      if (b.appliances?.length) {
+        const booked = await run(
+          supabase.rpc('book_appliances', {
+            p_case_id: b.id,
+            p_home_id: b.homeId,
+            p_appliances: b.appliances.map((a) => ({ type: a.type, brand: a.brand, age_years: a.ageYears, problem: a.problem })),
+            p_slot_start: b.slotStart,
+          }),
+        );
+        return booked as string;
+      }
       const id = await run(
         supabase.rpc('book_case', {
           p_case_id: b.id,
@@ -430,5 +476,5 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
 /** Used in release builds without a backend: every call fails clearly. */
 export function createUnconfiguredBookingClient(): BookingClient {
   const fail = () => Promise.reject(new BookingError('not_configured'));
-  return { getHomes: fail, getCatalog: fail, mostBookedServices: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail, nowAvailability: fail, retryNowSearch: fail, moveNowToSlot: fail, respondQuote: fail, raiseSos: fail, respondExtension: fail, liveLocation: fail, pinHome: fail, rateJob: fail, reportProblem: fail, attachPhotos: fail, offerToPreferredPro: fail };
+  return { getHomes: fail, getCatalog: fail, mostBookedServices: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail, nowAvailability: fail, retryNowSearch: fail, moveNowToSlot: fail, respondQuote: fail, raiseSos: fail, respondExtension: fail, liveLocation: fail, pinHome: fail, rateJob: fail, reportProblem: fail, attachPhotos: fail, offerToPreferredPro: fail, applianceTypes: fail, applianceCoverage: fail };
 }

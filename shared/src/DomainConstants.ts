@@ -9,7 +9,7 @@ export type Role = (typeof ROLES)[number];
 export const CITY_TIERS = [1, 2, 3] as const;
 export type CityTier = (typeof CITY_TIERS)[number];
 
-export const TRADES = ['plumbing', 'electrical', 'carpentry', 'waterproofing', 'cleaning', 'furniture_assembly'] as const;
+export const TRADES = ['plumbing', 'electrical', 'carpentry', 'waterproofing', 'cleaning', 'furniture_assembly', 'appliances'] as const;
 export type Trade = (typeof TRADES)[number];
 
 export const JOB_TYPES = ['quick_fix', 'diagnose_and_fix', 'project', 'business_contract', 'after_inspection'] as const;

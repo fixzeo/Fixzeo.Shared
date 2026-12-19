@@ -2,7 +2,7 @@ import { getBookableSlotDays, isBookableSlot, MIN_BOOKING_PAISE, type CaseStatus
 
 import type { KeyValueStorage, NewHome, Session } from '../Auth/AuthTypes';
 import { BookingError, type Booking, type BookingClient, type HomeSummary, type JobStatus, type LiveStatus } from './BookingTypes';
-import { getDevCatalog } from './DevCatalog';
+import { checkApplianceInput, DEV_APPLIANCE_TYPES, getDevCatalog } from './DevCatalog';
 
 const OPEN: CaseStatus[] = ['new', 'triaged', 'inspection_booked', 'scheduled'];
 
@@ -112,6 +112,39 @@ export function createDevBookingClient({
       if (!home) throw new BookingError('home_not_found');
       if (list.filter((x) => OPEN.includes(x.status)).length >= 5) throw new BookingError('too_many_open');
 
+      if (b.appliances?.length) {
+        if (b.trade !== 'appliances' || b.items.length > 0 || !checkApplianceInput(b.appliances)) throw new BookingError('invalid_appliances');
+        if (b.slotStart === null) throw new BookingError('now_unavailable');
+        if (!isBookableSlot(b.slotStart)) throw new BookingError('slot_unavailable');
+        const named = b.appliances.map((a) => ({ ...a, name: DEV_APPLIANCE_TYPES.find((t) => t.code === a.type)!.name }));
+        const booking: Booking = {
+          id: b.id,
+          trade: 'appliances',
+          jobType: 'diagnose_and_fix',
+          status: 'new',
+          description: named
+            .map((a) => `${a.name.en}${a.brand || a.ageYears !== null ? ` (${[a.brand, a.ageYears !== null ? `${a.ageYears} yrs` : null].filter(Boolean).join(', ')})` : ''}: ${a.problem.trim()}`)
+            .join('\n'),
+          slotStart: b.slotStart,
+          slotEnd: new Date(Date.parse(b.slotStart) + 2 * 60 * 60 * 1000).toISOString(),
+          requestedNow: false,
+          estimatePaise: 9900,
+          createdAt: new Date().toISOString(),
+          home: { label: home.label, addressLine: home.addressLine },
+          items: [{ serviceId: 'dev-ap-inspection', name: { en: 'Appliance inspection visit', hi: 'उपकरण जांच विज़िट' }, quantity: 1, unitPricePaise: 9900 }],
+          quote: null,
+          adviceOnly: false,
+          adviceNote: null,
+          payment: null,
+          rating: null,
+          claims: [],
+          photos: [],
+          appliances: named.map((a) => ({ type: a.type, name: a.name, brand: a.brand, ageYears: a.ageYears, problem: a.problem.trim() })),
+        };
+        await writeBookings([booking, ...list]);
+        return b.id;
+      }
+
       const lines = b.items.map((i) => ({ input: i, service: getDevCatalog(2).find((s) => s.id === i.serviceId) }));
       const ids = new Set(b.items.map((i) => i.serviceId));
       if (
@@ -161,9 +194,18 @@ export function createDevBookingClient({
         rating: null,
         claims: [],
         photos: [],
+        appliances: [],
       };
       await writeBookings([booking, ...list]);
       return b.id;
+    },
+    async applianceTypes() {
+      await wait();
+      return DEV_APPLIANCE_TYPES;
+    },
+    async applianceCoverage() {
+      await wait();
+      return DEV_APPLIANCE_TYPES.map((t) => t.code);
     },
     async cancel(id) {
       await wait();

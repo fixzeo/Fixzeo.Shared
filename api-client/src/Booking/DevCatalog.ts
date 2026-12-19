@@ -218,3 +218,34 @@ export function getDevCatalog(cityTier: CityTier): CatalogService[] {
     };
   });
 }
+
+/** The demo appliance list (the server has the same nine). */
+export const DEV_APPLIANCE_TYPES: { code: string; name: { en: string; hi: string } }[] = [
+  { code: 'grinder', name: { en: 'Grinder', hi: 'ग्राइंडर' } },
+  { code: 'mixer', name: { en: 'Mixer', hi: 'मिक्सर' } },
+  { code: 'washing_machine', name: { en: 'Washing machine', hi: 'वॉशिंग मशीन' } },
+  { code: 'fridge', name: { en: 'Fridge', hi: 'फ़्रिज' } },
+  { code: 'ac', name: { en: 'AC', hi: 'एसी' } },
+  { code: 'microwave', name: { en: 'Microwave', hi: 'माइक्रोवेव' } },
+  { code: 'geyser', name: { en: 'Geyser', hi: 'गीज़र' } },
+  { code: 'tv', name: { en: 'TV', hi: 'टीवी' } },
+  { code: 'ro', name: { en: 'RO water purifier', hi: 'आरओ वॉटर प्यूरीफ़ायर' } },
+];
+
+/** As the server's checks on an appliance booking: one to five different, known appliances, each with a short problem. */
+export function checkApplianceInput(list: { type: string; brand: string | null; ageYears: number | null; problem: string }[]): boolean {
+  const codes = new Set(list.map((a) => a.type));
+  return (
+    list.length >= 1 &&
+    list.length <= 5 &&
+    codes.size === list.length &&
+    list.every(
+      (a) =>
+        DEV_APPLIANCE_TYPES.some((t) => t.code === a.type) &&
+        a.problem.trim().length >= 3 &&
+        a.problem.trim().length <= 300 &&
+        (a.brand ?? '').length <= 40 &&
+        (a.ageYears === null || (Number.isInteger(a.ageYears) && a.ageYears >= 0 && a.ageYears <= 40)),
+    )
+  );
+}

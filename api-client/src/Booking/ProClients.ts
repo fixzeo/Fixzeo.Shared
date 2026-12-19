@@ -2,8 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { isBookableSlot, splitLabour, type CaseStatus, type JobType, type Trade } from '@fixzeo/shared';
 
 import type { KeyValueStorage, Session } from '../Auth/AuthTypes';
-import { getDevCatalog } from './DevCatalog';
-import { runSupabaseQuery as run } from './SupabaseBookingClient';
+import { DEV_APPLIANCE_TYPES, getDevCatalog } from './DevCatalog';
+import { runSupabaseQuery as run, toBookingAppliances } from './SupabaseBookingClient';
 import {
   BookingError,
   type CrewMember,
@@ -18,6 +18,9 @@ import {
   type PartOption,
   type PaymentReceipt,
   type ShopSuggestion,
+  type ApplianceSetup,
+  type ShopLink,
+  type LinkableShop,
   type BringingLine,
   type CasePhotoKind,
   type PhotoFile,
@@ -107,6 +110,7 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
         estimate_paise: number | null;
         area: string;
         items: RawItem[];
+        appliances: { name_en: string; name_hi: string }[] | null;
       }[];
       return (raw ?? []).map<JobOffer>((o) => ({
         jobId: o.job_id,
@@ -117,6 +121,7 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
         estimatePaise: o.estimate_paise,
         area: o.area,
         items: toItems(o.items),
+        appliances: (o.appliances ?? []).map((a) => ({ en: a.name_en, hi: a.name_hi })),
       }));
     },
 
@@ -149,6 +154,7 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
         advice_only: boolean;
         photos: { path: string; kind: CasePhotoKind }[] | null;
         bringing: { part_id: string; name_en: string; name_hi: string; quantity: number; price_paise: number | null }[] | null;
+        appliances: { type: string; name_en: string; name_hi: string; brand: string | null; age_years: number | null; problem: string }[] | null;
         visit_no: number;
         extension: { id: string; status: 'pending' | 'declined'; slot_start: string } | null;
         handover: { done: string; left: string } | null;
@@ -194,6 +200,15 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
               }
             : null,
         adviceOnly: !!j.advice_only,
+        appliances: toBookingAppliances(
+          (j.appliances ?? []).map((a) => ({
+            appliance_type: a.type,
+            brand: a.brand,
+            age_years: a.age_years,
+            problem: a.problem,
+            type: { name_en: a.name_en, name_hi: a.name_hi, sort_order: 0 },
+          })),
+        ),
         photos: (
           await Promise.all((j.photos ?? []).map(async (p) => ({ url: await photoUrl(p.path, 'case-photos'), kind: p.kind })))
         ).flatMap((p) => (p.url ? [{ url: p.url, kind: p.kind }] : [])),
@@ -278,6 +293,41 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
     },
     async setBringing(jobId, parts) {
       await run(supabase.rpc('set_bringing', { p_job_id: jobId, p_parts: parts.map((p) => ({ part_id: p.partId, quantity: p.quantity })) }));
+    },
+    async applianceSetup() {
+      const raw = (await run(supabase.rpc('pro_appliance_setup'))) as {
+        types: string[];
+        links: { id: string; shop_id: string; shop_name: string; shop_address: string; status: ShopLink['status']; appliances: string[]; note: string | null }[];
+        shops: { id: string; name: string; address: string; hours: string | null; phone: string; appliances: string[] }[];
+      };
+      const catalogue = (await run(supabase.from('appliance_types').select('code, name_en, name_hi').eq('is_active', true).order('sort_order'))) as unknown as {
+        code: string;
+        name_en: string;
+        name_hi: string;
+      }[];
+      return {
+        catalogue: catalogue.map((c) => ({ code: c.code, name: { en: c.name_en, hi: c.name_hi } })),
+        types: raw.types ?? [],
+        links: (raw.links ?? []).map<ShopLink>((l) => ({
+          id: l.id,
+          shopId: l.shop_id,
+          shopName: l.shop_name,
+          shopAddress: l.shop_address,
+          status: l.status,
+          appliances: l.appliances,
+          note: l.note,
+        })),
+        shops: (raw.shops ?? []).map<LinkableShop>((s) => ({ id: s.id, name: s.name, address: s.address, hours: s.hours, phone: s.phone, appliances: s.appliances })),
+      };
+    },
+    async setAppliances(types) {
+      await run(supabase.rpc('pro_set_appliances', { p_types: types }));
+    },
+    async requestShopLink(shopId, types) {
+      await run(supabase.rpc('pro_request_link', { p_shop_id: shopId, p_appliances: types }));
+    },
+    async cancelShopLink(linkId) {
+      await run(supabase.rpc('pro_cancel_link', { p_link_id: linkId }));
     },
     async nearbyShops(jobId) {
       const raw = (await run(supabase.rpc('pro_nearby_shops', { p_job_id: jobId }))) as {
@@ -695,6 +745,7 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
       adviceOnly: false,
       photos: [],
       bringing: [],
+      appliances: [],
       visitNo: 1,
       extension: null,
       handover: null,
@@ -774,6 +825,14 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
     return dev;
   }
 
+  async function readAppliances(): Promise<DevApplianceState> {
+    const raw = await storage.getItem(`${await key()}.appliances`);
+    return raw ? (JSON.parse(raw) as DevApplianceState) : { types: [], links: [] };
+  }
+  async function writeAppliances(state: DevApplianceState) {
+    await storage.setItem(`${await key()}.appliances`, JSON.stringify(state));
+  }
+
   async function readOffers(): Promise<DevOffer[]> {
     const raw = await storage.getItem(`${await key()}.offers`);
     const all = raw ? (JSON.parse(raw) as DevOffer[]) : [];
@@ -795,6 +854,7 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
       estimatePaise: null,
       area: 'Madhapur',
       items: [],
+      appliances: [],
       ...o,
     });
     return [
@@ -987,6 +1047,45 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
         return { partId: option.partId, name: option.name, quantity: p.quantity, pricePaise: option.pricePaise };
       });
       await writeJobs(jobs);
+    },
+    // Demo "My appliances": two partner workshops; a link request is approved by "staff" 10 seconds later.
+    async applianceSetup() {
+      const state = await readAppliances();
+      let changed = false;
+      for (const l of state.links) {
+        if (l.status === 'pending' && Date.now() - l.at >= 10000) {
+          l.status = 'approved';
+          changed = true;
+        }
+      }
+      if (changed) await writeAppliances(state);
+      return {
+        catalogue: DEV_APPLIANCE_TYPES,
+        types: state.types,
+        links: state.links.map<ShopLink>((l) => ({ id: l.id, shopId: l.shopId, shopName: l.shopName, shopAddress: l.shopAddress, status: l.status, appliances: l.appliances, note: null })),
+        shops: DEV_WORKSHOPS,
+      };
+    },
+    async setAppliances(types) {
+      if (new Set(types).size !== types.length || types.some((t) => !DEV_APPLIANCE_TYPES.some((a) => a.code === t))) throw new BookingError('invalid_appliances');
+      const state = await readAppliances();
+      state.types = DEV_APPLIANCE_TYPES.filter((a) => types.includes(a.code)).map((a) => a.code);
+      await writeAppliances(state);
+    },
+    async requestShopLink(shopId, types) {
+      const shop = DEV_WORKSHOPS.find((s) => s.id === shopId);
+      if (!shop) throw new BookingError('not_found');
+      const state = await readAppliances();
+      if (!types.length || types.some((t) => !shop.appliances.includes(t) || !state.types.includes(t))) throw new BookingError('invalid_appliances');
+      if (state.links.some((l) => l.shopId === shopId)) throw new BookingError('link_exists');
+      state.links.push({ id: `dev-link-${shopId}`, shopId, shopName: shop.name, shopAddress: shop.address, status: 'pending', appliances: types, at: Date.now() });
+      await writeAppliances(state);
+    },
+    async cancelShopLink(linkId) {
+      const state = await readAppliances();
+      if (!state.links.some((l) => l.id === linkId)) throw new BookingError('not_found');
+      state.links = state.links.filter((l) => l.id !== linkId);
+      await writeAppliances(state);
     },
     // Two demo shops, one close to the way and one a little further.
     async nearbyShops(jobId) {
@@ -1267,6 +1366,17 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
   };
 }
 
+/** Demo partner workshops an expert can link with. */
+const DEV_WORKSHOPS: LinkableShop[] = [
+  { id: 'dev-shop-w1', name: 'Sri Appliance Works (demo)', address: 'Main road, Madhapur', phone: '9876500011', hours: '10 am to 8 pm', appliances: ['grinder', 'mixer', 'microwave', 'geyser'] },
+  { id: 'dev-shop-w2', name: 'Balaji Cooling Centre (demo)', address: 'Kondapur main road', phone: '9876500012', hours: '9 am to 9 pm', appliances: ['fridge', 'ac', 'washing_machine', 'tv', 'ro'] },
+];
+
+interface DevApplianceState {
+  types: string[];
+  links: { id: string; shopId: string; shopName: string; shopAddress: string; status: ShopLink['status']; appliances: string[]; at: number }[];
+}
+
 export function createUnconfiguredProClient(): ProClient {
   const fail = () => Promise.reject(new BookingError('not_configured'));
   return {
@@ -1284,6 +1394,10 @@ export function createUnconfiguredProClient(): ProClient {
     submitAdvice: fail,
     setBringing: fail,
     nearbyShops: fail,
+    applianceSetup: fail,
+    setAppliances: fail,
+    requestShopLink: fail,
+    cancelShopLink: fail,
     collectCash: fail,
     earnings: fail,
     raiseSos: fail,

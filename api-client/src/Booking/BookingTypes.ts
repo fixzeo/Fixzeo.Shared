@@ -47,6 +47,28 @@ export interface BookingItemInput {
   quantity: number;
 }
 
+/** One appliance on a booking: what it is, its brand and age, and what is wrong. */
+export interface ApplianceInput {
+  /** An appliance type code (see BookingClient.applianceTypes). */
+  type: string;
+  brand: string | null;
+  ageYears: number | null;
+  problem: string;
+}
+
+export interface BookingAppliance {
+  type: string;
+  name: LocalText;
+  brand: string | null;
+  ageYears: number | null;
+  problem: string;
+}
+
+export interface ApplianceType {
+  code: string;
+  name: LocalText;
+}
+
 export interface NewBooking {
   /** Random UUID made by the app, so a retry never books twice. */
   id: string;
@@ -56,6 +78,8 @@ export interface NewBooking {
   /** ISO instant of the slot start (see @fixzeo/shared slots), or null to book for now. */
   slotStart: string | null;
   description?: string;
+  /** Appliance bookings (trade 'appliances'): one to five appliances; items stay empty and the visit is an inspection. */
+  appliances?: ApplianceInput[];
 }
 
 export interface BookingItem {
@@ -93,6 +117,8 @@ export interface Booking {
   claims: WarrantyClaim[];
   /** Photos the customer added (short-lived links). Only filled by getBooking, not by listBookings. */
   photos: CasePhoto[];
+  /** The appliances on an appliance booking (empty for other trades). */
+  appliances: BookingAppliance[];
 }
 
 export type CasePhotoKind = 'problem' | 'model_sticker';
@@ -218,6 +244,8 @@ export type BookingErrorCode =
   | 'wrong_trade'
   | 'invalid_photos'
   | 'invalid_shop'
+  | 'invalid_appliances'
+  | 'link_exists'
   | 'invalid_rating'
   | 'already_rated'
   | 'invalid_claim'
@@ -280,6 +308,8 @@ const SERVER_CODES: readonly BookingErrorCode[] = [
   'wrong_trade',
   'invalid_photos',
   'invalid_shop',
+  'invalid_appliances',
+  'link_exists',
   'invalid_rating',
   'already_rated',
   'invalid_claim',
@@ -343,6 +373,10 @@ export interface BookingClient {
   reportProblem(caseId: string, description: string): Promise<string>;
   /** Add photos to a booking just made (up to 4 in all). They are uploaded to a private folder and shown to the expert on the job. */
   attachPhotos(caseId: string, photos: CasePhotoInput[]): Promise<void>;
+  /** The appliances Fixzeo repairs, in display order. */
+  applianceTypes(): Promise<ApplianceType[]>;
+  /** Codes of the appliances that have at least one expert who can repair them now (the rest cannot be booked yet). */
+  applianceCoverage(): Promise<string[]>;
   /** Alert an expert who worked for this customer before, first and alone for a short window. False when he cannot be asked: normal matching goes on. */
   offerToPreferredPro(caseId: string, proId: string): Promise<boolean>;
 }
@@ -472,6 +506,8 @@ export interface JobOffer {
   estimatePaise: number | null;
   area: string;
   items: OfferItem[];
+  /** The appliances to repair (appliance jobs only). */
+  appliances: LocalText[];
 }
 
 export interface ProJob {
@@ -496,6 +532,8 @@ export interface ProJob {
   photos: CasePhoto[];
   /** Parts this pro said he is bringing. */
   bringing: BringingLine[];
+  /** The appliances to repair, with brand, age and the problem (appliance jobs only). */
+  appliances: BookingAppliance[];
   /** 1 for the first visit; 2+ on later days. For a later day, slotStart is that visit's slot. */
   visitNo: number;
   /** The latest request for another day on this visit, if it is waiting or was declined. */
@@ -696,6 +734,38 @@ export interface ShopSuggestion {
   detourM: number;
 }
 
+export type ShopLinkStatus = 'pending' | 'approved' | 'paused';
+
+/** An expert's link to a partner shop, for the appliances he repairs there. Fixzeo staff approve it. */
+export interface ShopLink {
+  id: string;
+  shopId: string;
+  shopName: string;
+  shopAddress: string;
+  status: ShopLinkStatus;
+  appliances: string[];
+  /** Why staff paused it. */
+  note: string | null;
+}
+
+/** An active partner workshop an expert can ask to link with. */
+export interface LinkableShop {
+  id: string;
+  name: string;
+  address: string;
+  phone: string;
+  hours: string | null;
+  appliances: string[];
+}
+
+/** What an expert sees on "My appliances": the catalogue, what he repairs, his shop links and the shops to link with. */
+export interface ApplianceSetup {
+  catalogue: ApplianceType[];
+  types: string[];
+  links: ShopLink[];
+  shops: LinkableShop[];
+}
+
 export interface ProClient {
   /** Null when the person has not applied as a pro. */
   getProfile(): Promise<ProProfile | null>;
@@ -717,6 +787,14 @@ export interface ProClient {
   setBringing(jobId: string, parts: QuotePartInput[]): Promise<void>;
   /** Active parts shops near the way to the home, smallest detour first. */
   nearbyShops(jobId: string): Promise<ShopSuggestion[]>;
+  /** Appliances he repairs, his shop links and the shops he can link with. */
+  applianceSetup(): Promise<ApplianceSetup>;
+  /** Say which appliances he repairs (replaces the list). */
+  setAppliances(types: string[]): Promise<void>;
+  /** Ask a partner shop to work with him on some appliances (Fixzeo staff approve). */
+  requestShopLink(shopId: string, types: string[]): Promise<void>;
+  /** End a link or withdraw a request. */
+  cancelShopLink(linkId: string): Promise<void>;
   /** End an inspection visit with advice only: nothing to fix, the customer pays the visit fee. */
   submitAdvice(jobId: string, note: string): Promise<void>;
   /** Record that the customer paid the bill in cash. Safe to repeat. */
