@@ -301,6 +301,7 @@ export const englishStrings = {
       suggestTitle: 'Suggested for you',
       inspectTitle: 'This needs an expert visit',
       inspectBody: 'It sounds like a wiring or supply fault that has to be checked on site. Book the inspection below; the expert quotes before any work. Likely causes:',
+      inspectBodyAppliance: 'This appliance has to be checked on site. Book the inspection below; the expert quotes before any work. Likely jobs:',
       suggestBody: 'From what you wrote. These are the likely jobs and prices. The expert confirms after he checks.',
       looksLike: 'Looks like {{trade}} work',
       chooseTrade: 'Choose {{trade}}',

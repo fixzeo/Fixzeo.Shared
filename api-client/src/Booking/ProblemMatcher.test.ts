@@ -78,4 +78,31 @@ describe('problem matcher', () => {
     expect(m.needsInspection).toBe(false);
     expect(m.suggestions.some((s) => s.jobType === 'quick_fix')).toBe(true);
   });
+
+  it('suggests a TV repair for a TV problem, not a wall mount', () => {
+    for (const text of ['Tv sounds not coming', 'tv not working', 'tv screen broken']) {
+      const m = matchProblem(text, catalog);
+      expect(m.trade).toBe('appliances');
+      expect(m.suggestions.map((s) => s.code)).toEqual(['ap_tv_fix']);
+    }
+  });
+
+  it('still suggests an installation when the customer asks for one', () => {
+    const m = matchProblem('install ceiling fan', catalog);
+    expect(m.suggestions[0]?.code).toBe('el_ceiling_fan_install');
+  });
+
+  it('suggests an appliance repair for AC and washing machine problems', () => {
+    const ac = matchProblem('AC not cooling', catalog);
+    expect(ac.trade).toBe('appliances');
+    expect(ac.suggestions.map((s) => s.code)).toContain('ap_ac_fix');
+    const wm = matchProblem('washing machine not spinning', catalog);
+    expect(wm.trade).toBe('appliances');
+    expect(wm.suggestions[0]?.code).toBe('ap_washing_machine_fix');
+  });
+
+  it('still suggests the water connection when the customer asks for one', () => {
+    const m = matchProblem('install washing machine water connection', catalog);
+    expect(m.suggestions[0]?.code).toBe('pl_washing_machine');
+  });
 });

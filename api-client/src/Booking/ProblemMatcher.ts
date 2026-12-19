@@ -52,7 +52,8 @@ const SYNONYMS: Record<string, readonly string[]> = {
   table: ['table', 'मेज़', 'टेबल'],
   chair: ['chair', 'kursi', 'कुर्सी'],
   assemble: ['assemble', 'assembly', 'assembling', 'flatpack', 'असेंबल'],
-  install: ['install', 'installation', 'fitting', 'fit', 'lagana', 'lagwana', 'लगाना', 'लगवाना'],
+  install: ['install', 'installation', 'uninstall', 'uninstallation', 'fitting', 'fit', 'lagana', 'lagwana', 'लगाना', 'लगवाना'],
+  ac: ['ac', 'acs', 'aircon', 'conditioner', 'एसी'],
   damp: ['damp', 'dampness', 'seelan', 'moisture', 'सीलन', 'नमी'],
   roof: ['roof', 'chhat', 'terrace', 'छत'],
   wall: ['wall', 'walls', 'deewar', 'diwar', 'दीवार'],
@@ -79,6 +80,8 @@ const SYNONYMS: Record<string, readonly string[]> = {
   noise: ['noise', 'noisy', 'sound', 'awaaz', 'आवाज़'],
 };
 const GENERIC = new Set(['broken', 'noise']);
+/** Words for putting something in place: installation, fitting, wall mounts, assembly, a water connection. */
+const FITTING = new Set(['install', 'assemble', 'mount', 'mounting', 'mounted', 'connection', 'connect']);
 /** Situation words: they shape the rules, but no service is chosen because of them. */
 const SITUATION = new Set(['gone', 'off', 'whole', 'working', 'recharge']);
 const NEGATION = new Set(['nahi', 'nahin', 'nhi', 'na', 'not', 'no', 'never', 'नहीं', 'ना', 'mat']);
@@ -209,6 +212,9 @@ export function matchProblem(description: string, catalog: readonly CatalogServi
   const words = [...all].filter((w) => !working.has(w) && !SITUATION.has(w));
   if (words.length === 0) return none;
 
+  // Someone who names no fitting job ("TV sound not coming") wants a repair, not the wall-mount, installation
+  // or assembly that shares the same word.
+  const wantsFitting = [...all].some((w) => FITTING.has(w));
   const scored = index(catalog)
     .map((entry) => {
       let score = 0;
@@ -222,6 +228,7 @@ export function matchProblem(description: string, catalog: readonly CatalogServi
           score += weight;
         }
       }
+      if (!wantsFitting && [...entry.strong].some((w) => FITTING.has(w))) score -= 1.5;
       return { entry, score, specific };
     })
     .filter((x) => x.specific > 0 && x.score >= 2)
