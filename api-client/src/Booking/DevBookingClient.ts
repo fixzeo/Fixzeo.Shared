@@ -169,9 +169,7 @@ export function createDevBookingClient({
       if (allQuick && total < MIN_BOOKING_PAISE) throw new BookingError('below_minimum');
       const description = b.description?.trim() || null;
       if (diagnosis && (!description || description.length < 10)) throw new BookingError('description_required');
-      if (b.slotStart === null) {
-        if (!allQuick) throw new BookingError('now_unavailable');
-      } else if (!isBookableSlot(b.slotStart, new Date(), CUSTOMER_SLOT_DAYS_AHEAD)) {
+      if (b.slotStart !== null && !isBookableSlot(b.slotStart, new Date(), CUSTOMER_SLOT_DAYS_AHEAD)) {
         throw new BookingError('slot_unavailable');
       }
 
