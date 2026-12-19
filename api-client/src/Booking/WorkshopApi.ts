@@ -10,6 +10,7 @@ interface RawOrder {
   status: WorkshopStatus;
   declared_value_paise: number;
   promised_days: number;
+  promised_hours: number;
   due_at: string | null;
   overdue: boolean;
   pickup_code: string | null;
@@ -59,6 +60,7 @@ export function createWorkshopApi(supabase: SupabaseClient, run: <T>(query: Prom
         status: raw.status,
         declaredValuePaise: raw.declared_value_paise,
         promisedDays: raw.promised_days,
+        promisedHours: raw.promised_hours,
         dueAt: raw.due_at,
         overdue: raw.overdue,
         pickupCode: raw.pickup_code,
@@ -88,8 +90,8 @@ export function createWorkshopApi(supabase: SupabaseClient, run: <T>(query: Prom
       }[];
       return (raw ?? []).map((s) => ({ id: s.id, name: s.name, address: s.address, phone: s.phone, hours: s.hours, valueCapPaise: s.value_cap_paise }));
     },
-    async propose(jobId: string, shopId: string, valuePaise: number, days: number) {
-      await run(supabase.rpc('workshop_propose', { p_job_id: jobId, p_shop_id: shopId, p_value_paise: valuePaise, p_days: days }));
+    async propose(jobId: string, shopId: string, valuePaise: number) {
+      await run(supabase.rpc('workshop_propose', { p_job_id: jobId, p_shop_id: shopId, p_value_paise: valuePaise }));
     },
     async pickup(order: WorkshopOrder, code: string, photos: PhotoFile[], note: string | null) {
       const paths = await upload(order, photos);

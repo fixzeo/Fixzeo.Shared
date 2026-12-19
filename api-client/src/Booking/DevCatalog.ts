@@ -2,6 +2,7 @@
 import type { CityTier, JobType, Trade } from '@fixzeo/shared';
 
 import type { CatalogService } from './BookingTypes';
+import { DEV_APPLIANCE_FAULTS } from './DevApplianceFaults';
 
 /** [code, trade, name en, name hi, sort] */
 const CATEGORIES: [string, Trade, string, string, number][] = [
@@ -202,7 +203,20 @@ const SURVEY_FIRST = new Set([
 
 export function getDevCatalog(cityTier: CityTier): CatalogService[] {
   const categories = new Map(CATEGORIES.map(([code, trade, en, hi, sortOrder]) => [code, { code, trade, name: { en, hi }, sortOrder }]));
-  return SERVICES.map(([code, categoryCode, jobType, en, hi, t1, t2, t3, unitEn, unitHi, descEn, descHi]) => {
+  const faults: CatalogService[] = DEV_APPLIANCE_FAULTS.map(([type, code, en, hi, t1, t2, t3]) => ({
+    id: `dev-${code}`,
+    code,
+    trade: 'appliances',
+    jobType: 'after_inspection',
+    name: { en, hi },
+    unit: null,
+    description: null,
+    category: { code: 'ap_repair', name: { en: 'Appliance repair', hi: 'उपकरण रिपेयर' }, sortOrder: 10 },
+    pricePaise: (cityTier === 1 ? t1 : cityTier === 2 ? t2 : t3) * 100,
+    surveyFirst: false,
+    applianceType: type,
+  }));
+  const rest = SERVICES.map(([code, categoryCode, jobType, en, hi, t1, t2, t3, unitEn, unitHi, descEn, descHi]) => {
     const category = categories.get(categoryCode)!;
     return {
       id: `dev-${code}`,
@@ -215,11 +229,13 @@ export function getDevCatalog(cityTier: CityTier): CatalogService[] {
       category: { code: category.code, name: category.name, sortOrder: category.sortOrder },
       pricePaise: (cityTier === 1 ? t1 : cityTier === 2 ? t2 : t3) * 100,
       surveyFirst: SURVEY_FIRST.has(code),
+      applianceType: null,
     };
   });
+  return [...rest, ...faults];
 }
 
-/** The demo appliance list (the server has the same nine). */
+/** The demo appliance list (the server has the same twelve). */
 export const DEV_APPLIANCE_TYPES: { code: string; name: { en: string; hi: string } }[] = [
   { code: 'grinder', name: { en: 'Grinder', hi: 'ग्राइंडर' } },
   { code: 'mixer', name: { en: 'Mixer', hi: 'मिक्सर' } },
@@ -230,10 +246,13 @@ export const DEV_APPLIANCE_TYPES: { code: string; name: { en: string; hi: string
   { code: 'geyser', name: { en: 'Geyser', hi: 'गीज़र' } },
   { code: 'tv', name: { en: 'TV', hi: 'टीवी' } },
   { code: 'ro', name: { en: 'RO water purifier', hi: 'आरओ वॉटर प्यूरीफ़ायर' } },
+  { code: 'stabiliser', name: { en: 'Stabiliser', hi: 'स्टेबलाइज़र' } },
+  { code: 'water_pump', name: { en: 'Water pump', hi: 'वाटर पंप' } },
+  { code: 'gas_stove', name: { en: 'Gas stove', hi: 'गैस स्टोव' } },
 ];
 
-/** As the server's checks on an appliance booking: one to five different, known appliances, each with a short problem. */
-export function checkApplianceInput(list: { type: string; brand: string | null; ageYears: number | null; problem: string }[]): boolean {
+/** As the server's checks on an appliance booking: one to five different, known appliances, each with a fault of that appliance. */
+export function checkApplianceInput(list: { type: string; brand: string | null; ageYears: number | null; fault: string; problem: string }[]): boolean {
   const codes = new Set(list.map((a) => a.type));
   return (
     list.length >= 1 &&
@@ -242,7 +261,7 @@ export function checkApplianceInput(list: { type: string; brand: string | null; 
     list.every(
       (a) =>
         DEV_APPLIANCE_TYPES.some((t) => t.code === a.type) &&
-        a.problem.trim().length >= 3 &&
+        DEV_APPLIANCE_FAULTS.some((f) => f[1] === a.fault && f[0] === a.type) &&
         a.problem.trim().length <= 300 &&
         (a.brand ?? '').length <= 40 &&
         (a.ageYears === null || (Number.isInteger(a.ageYears) && a.ageYears >= 0 && a.ageYears <= 40)),

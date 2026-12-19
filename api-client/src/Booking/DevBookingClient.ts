@@ -1,7 +1,8 @@
-import { getBookableSlotDays, isBookableSlot, MIN_BOOKING_PAISE, type CaseStatus, type Trade } from '@fixzeo/shared';
+import { CUSTOMER_SLOT_DAYS_AHEAD, getBookableSlotDays, isBookableSlot, MIN_BOOKING_PAISE, type CaseStatus, type Trade } from '@fixzeo/shared';
 
 import type { KeyValueStorage, NewHome, Session } from '../Auth/AuthTypes';
 import { BookingError, type Booking, type BookingClient, type HomeSummary, type JobStatus, type LiveStatus } from './BookingTypes';
+import { DEV_APPLIANCE_FAULTS } from './DevApplianceFaults';
 import { checkApplianceInput, DEV_APPLIANCE_TYPES, getDevCatalog } from './DevCatalog';
 
 const OPEN: CaseStatus[] = ['new', 'triaged', 'inspection_booked', 'scheduled'];
@@ -115,15 +116,19 @@ export function createDevBookingClient({
       if (b.appliances?.length) {
         if (b.trade !== 'appliances' || b.items.length > 0 || !checkApplianceInput(b.appliances)) throw new BookingError('invalid_appliances');
         if (b.slotStart === null) throw new BookingError('now_unavailable');
-        if (!isBookableSlot(b.slotStart)) throw new BookingError('slot_unavailable');
-        const named = b.appliances.map((a) => ({ ...a, name: DEV_APPLIANCE_TYPES.find((t) => t.code === a.type)!.name }));
+        if (!isBookableSlot(b.slotStart, new Date(), CUSTOMER_SLOT_DAYS_AHEAD)) throw new BookingError('slot_unavailable');
+        const named = b.appliances.map((a) => {
+          const faultName = DEV_APPLIANCE_FAULTS.find((f) => f[1] === a.fault)![2];
+          const note = a.problem.trim();
+          return { ...a, name: DEV_APPLIANCE_TYPES.find((t) => t.code === a.type)!.name, problem: `${faultName}${note ? ` - ${note}` : ''}`.slice(0, 300) };
+        });
         const booking: Booking = {
           id: b.id,
           trade: 'appliances',
           jobType: 'diagnose_and_fix',
           status: 'new',
           description: named
-            .map((a) => `${a.name.en}${a.brand || a.ageYears !== null ? ` (${[a.brand, a.ageYears !== null ? `${a.ageYears} yrs` : null].filter(Boolean).join(', ')})` : ''}: ${a.problem.trim()}`)
+            .map((a) => `${a.name.en}${a.brand || a.ageYears !== null ? ` (${[a.brand, a.ageYears !== null ? `${a.ageYears} yrs` : null].filter(Boolean).join(', ')})` : ''}: ${a.problem}`)
             .join('\n'),
           slotStart: b.slotStart,
           slotEnd: new Date(Date.parse(b.slotStart) + 2 * 60 * 60 * 1000).toISOString(),
@@ -139,7 +144,7 @@ export function createDevBookingClient({
           rating: null,
           claims: [],
           photos: [],
-          appliances: named.map((a) => ({ type: a.type, name: a.name, brand: a.brand, ageYears: a.ageYears, problem: a.problem.trim() })),
+          appliances: named.map((a) => ({ type: a.type, name: a.name, brand: a.brand, ageYears: a.ageYears, problem: a.problem })),
         };
         await writeBookings([booking, ...list]);
         return b.id;
@@ -165,7 +170,7 @@ export function createDevBookingClient({
       if (diagnosis && (!description || description.length < 10)) throw new BookingError('description_required');
       if (b.slotStart === null) {
         if (!allQuick) throw new BookingError('now_unavailable');
-      } else if (!isBookableSlot(b.slotStart)) {
+      } else if (!isBookableSlot(b.slotStart, new Date(), CUSTOMER_SLOT_DAYS_AHEAD)) {
         throw new BookingError('slot_unavailable');
       }
 
@@ -271,7 +276,7 @@ export function createDevBookingClient({
       const list = await readBookings();
       const found = list.find((b) => b.id === caseId);
       if (!found || !found.requestedNow || !OPEN.includes(found.status)) throw new BookingError('not_found');
-      if (!isBookableSlot(slotStart)) throw new BookingError('slot_unavailable');
+      if (!isBookableSlot(slotStart, new Date(), CUSTOMER_SLOT_DAYS_AHEAD)) throw new BookingError('slot_unavailable');
       found.requestedNow = false;
       found.slotStart = slotStart;
       found.slotEnd = new Date(Date.parse(slotStart) + 2 * 60 * 60 * 1000).toISOString();
@@ -348,7 +353,7 @@ function elapsedS(b: Booking): number {
 /** First bookable slot tomorrow or later, for the demo request for another day. */
 function nextDaySlot(): string {
   const today = new Date().toDateString();
-  for (const day of getBookableSlotDays()) {
+  for (const day of getBookableSlotDays(new Date(), CUSTOMER_SLOT_DAYS_AHEAD)) {
     const slot = day.slots.find((s) => s.available && new Date(s.start).toDateString() !== today);
     if (slot) return slot.start;
   }

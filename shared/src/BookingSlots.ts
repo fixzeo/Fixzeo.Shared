@@ -11,6 +11,8 @@ export const SLOT_HOURS = 2;
 export const SLOT_MIN_LEAD_MINUTES = 90;
 /** Latest bookable day: today plus this many days (the app offers tomorrow, or a custom date). */
 export const SLOT_DAYS_AHEAD = 30;
+/** A customer books for today or tomorrow only: the instant option comes first, a time slot is the backup. */
+export const CUSTOMER_SLOT_DAYS_AHEAD = 1;
 
 const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
@@ -49,9 +51,9 @@ export function addDaysToIstDate(date: string, offset: number): string {
 }
 
 /** Slots of one IST date. Slots too soon are listed but not available. */
-export function getSlotsForDate(date: string, now: Date = new Date()): Slot[] {
+export function getSlotsForDate(date: string, now: Date = new Date(), daysAhead: number = SLOT_DAYS_AHEAD): Slot[] {
   const earliest = now.getTime() + SLOT_MIN_LEAD_MINUTES * 60 * 1000;
-  const last = addDaysToIstDate(toIstDateString(now), SLOT_DAYS_AHEAD);
+  const last = addDaysToIstDate(toIstDateString(now), daysAhead);
   return SLOT_START_HOURS.map((hour) => {
     const start = istInstant(date, hour);
     return {
@@ -64,12 +66,12 @@ export function getSlotsForDate(date: string, now: Date = new Date()): Slot[] {
 }
 
 /** Today and every later day that can still be booked, each with its slots. */
-export function getBookableSlotDays(now: Date = new Date()): SlotDay[] {
+export function getBookableSlotDays(now: Date = new Date(), daysAhead: number = SLOT_DAYS_AHEAD): SlotDay[] {
   const today = toIstDateString(now);
   const days: SlotDay[] = [];
-  for (let offset = 0; offset <= SLOT_DAYS_AHEAD; offset++) {
+  for (let offset = 0; offset <= daysAhead; offset++) {
     const date = addDaysToIstDate(today, offset);
-    days.push({ date, offset, slots: getSlotsForDate(date, now) });
+    days.push({ date, offset, slots: getSlotsForDate(date, now, daysAhead) });
   }
   // Late in the evening today has nothing left; start the list tomorrow instead.
   return days[0]!.slots.some((s) => s.available) ? days : days.slice(1);
@@ -81,14 +83,14 @@ export function getTomorrowIstDate(now: Date = new Date()): string {
 }
 
 /** Same rule as the server: a slot start hour, at least 90 minutes away, within the booking window. */
-export function isBookableSlot(start: string | Date, now: Date = new Date()): boolean {
+export function isBookableSlot(start: string | Date, now: Date = new Date(), daysAhead: number = SLOT_DAYS_AHEAD): boolean {
   const instant = typeof start === 'string' ? new Date(start) : start;
   if (Number.isNaN(instant.getTime())) return false;
   const local = new Date(instant.getTime() + IST_OFFSET_MS);
   const onTheHour = local.getUTCMinutes() === 0 && local.getUTCSeconds() === 0 && local.getUTCMilliseconds() === 0;
   if (!onTheHour || !(SLOT_START_HOURS as readonly number[]).includes(local.getUTCHours())) return false;
   if (instant.getTime() < now.getTime() + SLOT_MIN_LEAD_MINUTES * 60 * 1000) return false;
-  const lastDay = Date.parse(`${toIstDateString(now)}T00:00:00Z`) + SLOT_DAYS_AHEAD * DAY_MS;
+  const lastDay = Date.parse(`${toIstDateString(now)}T00:00:00Z`) + daysAhead * DAY_MS;
   return Date.parse(`${toIstDateString(instant)}T00:00:00Z`) <= lastDay;
 }
 

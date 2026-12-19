@@ -221,7 +221,7 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
         supabase
           .from('services')
           .select(
-            'id, code, trade, job_type, survey_first, name_en, name_hi, unit_en, unit_hi, description_en, description_hi, category:service_categories(code, name_en, name_hi, sort_order), prices:rate_card!inner(price_paise)',
+            'id, code, trade, job_type, survey_first, appliance_type, name_en, name_hi, unit_en, unit_hi, description_en, description_hi, category:service_categories(code, name_en, name_hi, sort_order), prices:rate_card!inner(price_paise)',
           )
           .eq('is_active', true)
           .eq('prices.city_tier', cityTier)
@@ -234,6 +234,7 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
         trade: Trade;
         job_type: JobType;
         survey_first: boolean;
+        appliance_type: string | null;
         name_en: string;
         name_hi: string;
         unit_en: string | null;
@@ -253,6 +254,7 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
         category: s.category ? { code: s.category.code, name: { en: s.category.name_en, hi: s.category.name_hi }, sortOrder: s.category.sort_order } : null,
         pricePaise: s.prices[0]?.price_paise ?? 0,
         surveyFirst: !!s.survey_first,
+        applianceType: s.appliance_type ?? null,
       }));
     },
 
@@ -291,7 +293,7 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
           supabase.rpc('book_appliances', {
             p_case_id: b.id,
             p_home_id: b.homeId,
-            p_appliances: b.appliances.map((a) => ({ type: a.type, brand: a.brand, age_years: a.ageYears, problem: a.problem })),
+            p_appliances: b.appliances.map((a) => ({ type: a.type, brand: a.brand, age_years: a.ageYears, fault: a.fault, problem: a.problem })),
             p_slot_start: b.slotStart,
           }),
         );

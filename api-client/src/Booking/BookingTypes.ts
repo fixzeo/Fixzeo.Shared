@@ -24,6 +24,8 @@ export interface CatalogService {
   pricePaise: number;
   /** A long job: the customer books a survey visit and the price comes from the expert's quote. */
   surveyFirst: boolean;
+  /** For an appliance fault: the appliance type it belongs to, otherwise null. */
+  applianceType: string | null;
 }
 
 export interface ServiceCategory {
@@ -53,6 +55,9 @@ export interface ApplianceInput {
   type: string;
   brand: string | null;
   ageYears: number | null;
+  /** The code of the fault chosen for this appliance (a catalogue service with this applianceType). */
+  fault: string;
+  /** An optional note on top of the fault; may be empty. */
   problem: string;
 }
 
@@ -216,6 +221,8 @@ export interface WorkshopOrder {
   status: WorkshopStatus;
   declaredValuePaise: number;
   promisedDays: number;
+  /** The time limit at the shop, in hours (6 for small appliances, 24 for large ones). */
+  promisedHours: number;
   /** The promised date, once the customer has approved. */
   dueAt: string | null;
   overdue: boolean;
@@ -857,8 +864,8 @@ export interface ProClient {
   cancelShopLink(linkId: string): Promise<void>;
   /** The shops he can take this job to: linked, approved, and handling every appliance on it. */
   workshopShops(jobId: string): Promise<WorkshopShopOption[]>;
-  /** Propose taking the appliance to a shop, with what it is worth and the days he promises. The customer must approve. */
-  proposeWorkshop(jobId: string, shopId: string, valuePaise: number, days: number): Promise<void>;
+  /** Propose taking the appliance to a shop, with what it is worth. The server sets the time limit; the customer must approve. */
+  proposeWorkshop(jobId: string, shopId: string, valuePaise: number): Promise<void>;
   /** The workshop order for a booking (without the customer's codes). */
   workshop(caseId: string): Promise<WorkshopOrder | null>;
   /** Pick the appliance up: the customer's handover code and at least 2 photos. */

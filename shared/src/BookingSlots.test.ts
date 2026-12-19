@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { toIstDateString, getIstHour, isBookableSlot, getBookableSlotDays, formatSlotHours, getSlotsForDate, getTomorrowIstDate } from './BookingSlots';
+import { CUSTOMER_SLOT_DAYS_AHEAD, toIstDateString, getIstHour, isBookableSlot, getBookableSlotDays, formatSlotHours, getSlotsForDate, getTomorrowIstDate } from './BookingSlots';
 
 // 7 Dec 2026, 09:00 IST = 03:30 UTC
 const morning = new Date('2026-12-07T03:30:00Z');
@@ -41,6 +41,24 @@ describe('getBookableSlotDays', () => {
 
   it('uses the IST date just after midnight IST', () => {
     expect(toIstDateString(new Date('2026-12-07T18:45:00Z'))).toBe('2026-12-08'); // 00:15 IST
+  });
+});
+
+describe('a customer booking', () => {
+  it('offers today and tomorrow only', () => {
+    const days = getBookableSlotDays(morning, CUSTOMER_SLOT_DAYS_AHEAD);
+    expect(days.map((d) => d.date)).toEqual(['2026-12-07', '2026-12-08']);
+  });
+
+  it('refuses a slot two days away', () => {
+    expect(isBookableSlot('2026-12-08T06:30:00Z', morning, CUSTOMER_SLOT_DAYS_AHEAD)).toBe(true); // tomorrow noon
+    expect(isBookableSlot('2026-12-09T06:30:00Z', morning, CUSTOMER_SLOT_DAYS_AHEAD)).toBe(false); // the day after
+    expect(isBookableSlot('2026-12-09T06:30:00Z', morning)).toBe(true); // other users of the rule keep 30 days
+  });
+
+  it('starts tomorrow late in the evening and still stops after it', () => {
+    const lateNight = new Date('2026-12-07T17:00:00Z'); // 22:30 IST
+    expect(getBookableSlotDays(lateNight, CUSTOMER_SLOT_DAYS_AHEAD).map((d) => d.date)).toEqual(['2026-12-08']);
   });
 });
 

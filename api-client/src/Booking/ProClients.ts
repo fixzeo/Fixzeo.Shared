@@ -334,7 +334,7 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
       await run(supabase.rpc('pro_cancel_link', { p_link_id: linkId }));
     },
     workshopShops: (jobId) => workshopApi.shops(jobId),
-    proposeWorkshop: (jobId, shopId, valuePaise, days) => workshopApi.propose(jobId, shopId, valuePaise, days),
+    proposeWorkshop: (jobId, shopId, valuePaise) => workshopApi.propose(jobId, shopId, valuePaise),
     workshop: (caseId) => workshopApi.read(caseId),
     workshopPickup: (order, code, photos, note) => workshopApi.pickup(order, code, photos, note),
     workshopStage: (order, to, photos, note) => workshopApi.stage(order, to, photos, note),

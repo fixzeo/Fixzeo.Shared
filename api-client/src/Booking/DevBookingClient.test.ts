@@ -141,24 +141,24 @@ describe('dev booking client', () => {
   it('books several appliances in one visit, as an inspection', async () => {
     const [home] = await booking.getHomes();
     const appliances = [
-      { type: 'grinder', brand: 'Preethi', ageYears: 3, problem: 'Not spinning' },
-      { type: 'mixer', brand: null, ageYears: null, problem: 'Jar leaks' },
+      { type: 'grinder', brand: 'Preethi', ageYears: 3, fault: 'ap_grinder_fix', problem: 'Not spinning' },
+      { type: 'mixer', brand: null, ageYears: null, fault: 'ap_mixer_fix', problem: 'Jar leaks' },
     ];
     await booking.book({ id: 'ap-1', homeId: home!.id, trade: 'appliances', items: [], slotStart: firstSlot(), appliances });
     const made = (await booking.listBookings()).find((b) => b.id === 'ap-1')!;
     expect(made.jobType).toBe('diagnose_and_fix');
     expect(made.estimatePaise).toBe(9_900);
     expect(made.appliances.map((a) => a.type)).toEqual(['grinder', 'mixer']);
-    expect(made.description).toContain('Grinder (Preethi, 3 yrs): Not spinning');
+    expect(made.description).toContain('Grinder (Preethi, 3 yrs): Grinder repair - Not spinning');
   });
 
   it('refuses a bad appliance list or a booking for now', async () => {
     const [home] = await booking.getHomes();
     const base = { homeId: home!.id, trade: 'appliances' as const, items: [] };
-    const ok = { type: 'fridge', brand: null, ageYears: null, problem: 'Not cooling' };
+    const ok = { type: 'fridge', brand: null, ageYears: null, fault: 'ap_fridge_fix', problem: '' };
     await expect(booking.book({ ...base, id: 'ap-2', slotStart: firstSlot(), appliances: [{ ...ok, type: 'toaster' }] })).rejects.toEqual(new BookingError('invalid_appliances'));
     await expect(booking.book({ ...base, id: 'ap-3', slotStart: firstSlot(), appliances: [ok, ok] })).rejects.toEqual(new BookingError('invalid_appliances'));
-    await expect(booking.book({ ...base, id: 'ap-4', slotStart: firstSlot(), appliances: [{ ...ok, problem: 'No' }] })).rejects.toEqual(new BookingError('invalid_appliances'));
+    await expect(booking.book({ ...base, id: 'ap-4', slotStart: firstSlot(), appliances: [{ ...ok, fault: 'ap_ac_service' }] })).rejects.toEqual(new BookingError('invalid_appliances'));
     await expect(booking.book({ ...base, id: 'ap-5', slotStart: null, appliances: [ok] })).rejects.toEqual(new BookingError('now_unavailable'));
     expect((await booking.applianceTypes()).map((t) => t.code)).toContain('washing_machine');
     expect(await booking.applianceCoverage()).toContain('fridge');
