@@ -6,7 +6,7 @@ import { createContext, use, useCallback, useMemo, useState, type ReactNode } fr
  * Trades the customer app can show, in catalogue order. Each is shown only while it has at least
  * one visible service (staff switch services and categories on and off in the admin app).
  */
-export const BOOKABLE_TRADES = ['electrical', 'plumbing', 'carpentry', 'furniture_assembly', 'waterproofing', 'appliances'] as const satisfies readonly Trade[];
+export const BOOKABLE_TRADES = ['electrical', 'plumbing', 'carpentry', 'waterproofing', 'appliances'] as const satisfies readonly Trade[];
 export type BookableTrade = (typeof BOOKABLE_TRADES)[number];
 
 export function isBookableTrade(value: unknown): value is BookableTrade {
