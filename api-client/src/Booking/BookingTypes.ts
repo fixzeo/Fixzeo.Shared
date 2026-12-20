@@ -528,6 +528,11 @@ export interface BookingClient {
   markNotificationsRead(ids?: string[]): Promise<number>;
   /** Calls back when a new notification arrives for this user (realtime). Returns a function that stops listening. */
   onNotification(listener: () => void): () => void;
+  /**
+   * The customer's bookings that wait for his approval of a material, from the live state of the material lines (the same rule as
+   * the booking's materials card). It does not depend on notifications: reading or marking one read never changes it.
+   */
+  pendingApprovals(): Promise<PendingApproval[]>;
   /** The bill of a booking: due now or paid, split into labour, parts, priority and materials. */
   jobBill(caseId: string): Promise<JobBill>;
   /** Ask the Fixzeo safety team for help on a live job. Returns the SOS id; pressing again soon returns the same one. */
@@ -1538,6 +1543,13 @@ export type NotificationKind =
   | 'business_status'
   | 'material_approval'
   | 'material_decision';
+
+/** A booking with materials waiting for the customer's approval: how many lines, and whether one is a local purchase. */
+export interface PendingApproval {
+  caseId: string;
+  count: number;
+  hasLocal: boolean;
+}
 
 /** One entry of the in-app inbox. The text is built in the app from kind and params. */
 export interface AppNotification {

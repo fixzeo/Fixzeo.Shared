@@ -9,6 +9,7 @@ import {
   type JobBill,
   type MaterialFulfilment,
   type NotificationCounts,
+  type PendingApproval,
   type ShopRepair,
   type ShopLedger,
   type ShopClosedReason,
@@ -530,6 +531,24 @@ async function uploadFile(supabase: SupabaseClient, bucket: string, path: string
   }
   const { error } = await supabase.storage.from(bucket).upload(path, body, { contentType: type, upsert: false });
   if (error) throw new BookingError('unknown', error.message);
+}
+
+interface RawPendingApproval {
+  case_id?: unknown;
+  count?: unknown;
+  has_local?: unknown;
+}
+
+/** Reads the answer of my_pending_approvals(). An empty or odd answer is an empty list; an entry without a booking or a count is dropped. */
+export function mapPendingApprovals(raw: unknown): PendingApproval[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PendingApproval[] = [];
+  for (const e of raw as RawPendingApproval[]) {
+    const count = Number(e?.count);
+    if (typeof e?.case_id !== 'string' || e.case_id === '' || !Number.isFinite(count) || count < 1) continue;
+    out.push({ caseId: e.case_id, count, hasLocal: e.has_local === true });
+  }
+  return out;
 }
 
 /** The in-app inbox, shared by every signed-in app (customer, expert, shop): the server returns only the caller's own rows. */
