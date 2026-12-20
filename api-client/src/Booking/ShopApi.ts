@@ -4,6 +4,7 @@ import {
   BookingError,
   createRandomUuid,
   type AppNotification,
+  type BookingClient,
   type CaseMaterials,
   type JobBill,
   type MaterialFulfilment,
@@ -531,11 +532,58 @@ async function uploadFile(supabase: SupabaseClient, bucket: string, path: string
   if (error) throw new BookingError('unknown', error.message);
 }
 
+/** The in-app inbox, shared by every signed-in app (customer, expert, shop): the server returns only the caller's own rows. */
+export type NotificationApi = Pick<BookingClient, 'notifications' | 'notificationCounts' | 'markNotificationsRead' | 'onNotification'>;
+
+export function createNotificationApi(
+  supabase: SupabaseClient,
+  run: <T>(query: PromiseLike<{ data: T; error: { message: string } | null }>) => Promise<T>,
+): NotificationApi {
+  return {
+    async notifications(limit, before) {
+      const raw = (await run(supabase.rpc('my_notifications', { p_limit: limit ?? 30, p_before: before ?? null }))) as RawNotification[] | null;
+      return (raw ?? []).map<AppNotification>((n) => ({
+        id: n.id,
+        kind: n.kind,
+        params: n.params ?? {},
+        createdAt: n.created_at,
+        read: n.read,
+      }));
+    },
+    async notificationCounts() {
+      const raw = (await run(supabase.rpc('my_notification_counts'))) as RawNotificationCounts;
+      const counts: NotificationCounts = {
+        unread: Number(raw.unread),
+        offers: Number(raw.offers),
+        shopOrders: {},
+        shopRepairs: {},
+      };
+      for (const [id, n] of Object.entries(raw.shop_orders ?? {})) counts.shopOrders[id] = Number(n);
+      for (const [id, n] of Object.entries(raw.shop_repairs ?? {})) counts.shopRepairs[id] = Number(n);
+      return counts;
+    },
+    async markNotificationsRead(ids) {
+      return Number(await run(supabase.rpc('notifications_mark_read', { p_ids: ids ?? null })));
+    },
+    onNotification(listener) {
+      // Row-level security decides which rows this user is sent, so no filter is needed here.
+      const channel = supabase
+        .channel(`notifications-${createRandomUuid()}`)
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications' }, () => listener())
+        .subscribe();
+      return () => {
+        void supabase.removeChannel(channel);
+      };
+    },
+  };
+}
+
 export function createShopApi(
   supabase: SupabaseClient,
   run: <T>(query: PromiseLike<{ data: T; error: { message: string } | null }>) => Promise<T>,
 ): ShopClient {
   return {
+    ...createNotificationApi(supabase, run),
     async myShops() {
       const raw = (await run(supabase.rpc('my_shops'))) as RawShop[] | null;
       return (raw ?? []).map<MyShop>((s) => ({
@@ -873,46 +921,11 @@ export function createShopApi(
         qty: Number(m.qty),
       }));
     },
-    async notifications(limit, before) {
-      const raw = (await run(supabase.rpc('my_notifications', { p_limit: limit ?? 30, p_before: before ?? null }))) as RawNotification[] | null;
-      return (raw ?? []).map<AppNotification>((n) => ({
-        id: n.id,
-        kind: n.kind,
-        params: n.params ?? {},
-        createdAt: n.created_at,
-        read: n.read,
-      }));
-    },
-    async notificationCounts() {
-      const raw = (await run(supabase.rpc('my_notification_counts'))) as RawNotificationCounts;
-      const counts: NotificationCounts = {
-        unread: Number(raw.unread),
-        offers: Number(raw.offers),
-        shopOrders: {},
-        shopRepairs: {},
-      };
-      for (const [id, n] of Object.entries(raw.shop_orders ?? {})) counts.shopOrders[id] = Number(n);
-      for (const [id, n] of Object.entries(raw.shop_repairs ?? {})) counts.shopRepairs[id] = Number(n);
-      return counts;
-    },
-    async markNotificationsRead(ids) {
-      return Number(await run(supabase.rpc('notifications_mark_read', { p_ids: ids ?? null })));
-    },
     async registerPushToken(token, platform) {
       await run(supabase.rpc('register_push_token', { p_token: token, p_platform: platform, p_app: 'expert' }));
     },
     async unregisterPushToken(token) {
       await run(supabase.rpc('unregister_push_token', { p_token: token }));
-    },
-    onNotification(listener) {
-      // Row-level security decides which rows this user is sent, so no filter is needed here.
-      const channel = supabase
-        .channel(`notifications-${createRandomUuid()}`)
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications' }, () => listener())
-        .subscribe();
-      return () => {
-        void supabase.removeChannel(channel);
-      };
     },
     async shopRepairs(shopId, open) {
       const raw = (await run(supabase.rpc('shop_repairs', { p_shop_id: shopId, p_open: open ?? true }))) as RawShopRepair[] | null;

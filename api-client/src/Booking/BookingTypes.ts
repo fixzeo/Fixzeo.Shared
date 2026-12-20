@@ -520,6 +520,14 @@ export interface BookingClient {
   /** Receive alerts on this device (the customer app registers once signed in). */
   registerPushToken(token: string, platform: 'ios' | 'android'): Promise<void>;
   unregisterPushToken(token: string): Promise<void>;
+  /** The in-app inbox, newest first. `before` is the createdAt of the last row already shown. */
+  notifications(limit?: number, before?: string): Promise<AppNotification[]>;
+  /** The unread count for the badge. (The offer and shop counts are for the expert app and are zero here.) */
+  notificationCounts(): Promise<NotificationCounts>;
+  /** With no ids, marks everything read. Returns how many changed. */
+  markNotificationsRead(ids?: string[]): Promise<number>;
+  /** Calls back when a new notification arrives for this user (realtime). Returns a function that stops listening. */
+  onNotification(listener: () => void): () => void;
   /** The bill of a booking: due now or paid, split into labour, parts, priority and materials. */
   jobBill(caseId: string): Promise<JobBill>;
   /** Ask the Fixzeo safety team for help on a live job. Returns the SOS id; pressing again soon returns the same one. */

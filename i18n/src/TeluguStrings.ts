@@ -1225,6 +1225,10 @@ export const teluguStrings: Strings = {
     title: "నోటిఫికేషన్లు",
     empty: "ఇంకా ఏమీ లేదు.",
     markAll: "అన్నీ చదివినట్టు గుర్తించు",
+    approvalBanner_one: "{{count}} బుకింగ్‌కు మీ ఆమోదం కావాలి",
+    approvalBanner_other: "{{count}} బుకింగ్‌లకు మీ ఆమోదం కావాలి",
+    approvalBannerAction: "చూడండి",
+    bookingBanner: "మీ నిపుణుడు కింద మీ ఆమోదం కోసం వేచి ఉన్నారు",
     jobOffer: "దగ్గరలో కొత్త బుకింగ్ ఆఫర్",
     materialOrder: "{{shop}}కు సామగ్రి అభ్యర్థన వేచి ఉంది",
     materialApproval: {

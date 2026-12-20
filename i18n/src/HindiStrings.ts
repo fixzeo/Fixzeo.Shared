@@ -1225,6 +1225,10 @@ export const hindiStrings: Strings = {
     title: "सूचनाएँ",
     empty: "अभी कुछ नहीं है।",
     markAll: "सब पढ़ा हुआ करें",
+    approvalBanner_one: "{{count}} बुकिंग को आपकी मंज़ूरी चाहिए",
+    approvalBanner_other: "{{count}} बुकिंग को आपकी मंज़ूरी चाहिए",
+    approvalBannerAction: "देखें",
+    bookingBanner: "आपका विशेषज्ञ नीचे आपकी मंज़ूरी का इंतज़ार कर रहा है",
     jobOffer: "पास में नया बुकिंग ऑफ़र",
     materialOrder: "{{shop}} के पास सामान का अनुरोध इंतज़ार में है",
     materialApproval: {
