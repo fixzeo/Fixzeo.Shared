@@ -3,7 +3,7 @@ import type { CaseStatus, CityTier, JobType, Trade } from '@fixzeo/shared';
 
 import { BookingError, createRandomUuid, type ApplianceType, type Booking, type BookingAppliance, type BookingClient, type BookingPayment, type MaterialUnit, type CasePhotoKind, type WarrantyClaim, type CatalogService, type HomeSummary, type ExtensionReason, type JobStatus, type LiveStatus, type MaterialFulfilment, type NowAvailability, type SlotAvailability } from './BookingTypes';
 import { toGeography } from './Geo';
-import { mapCaseMaterials, mapJobBill, type RawCaseMaterials, type RawJobBill } from './ShopApi';
+import { mapCaseMaterials, mapJobBill, mapOptionLine, type RawCaseMaterials, type RawJobBill, type RawOptionLine } from './ShopApi';
 import { createWorkshopApi } from './WorkshopApi';
 
 export { run as runSupabaseQuery };
@@ -443,7 +443,8 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
             closes_at: string | null;
             all_covered: boolean;
             total_paise: number;
-            lines: { part_id: string; qty: number; price_paise: number | null; available_qty: number; enough: boolean }[];
+            lines: RawOptionLine[];
+            suitable?: boolean;
             recommended: boolean;
             fulfilment_options: MaterialFulfilment[];
           }[]
@@ -457,10 +458,33 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
         closesAt: o.closes_at,
         allCovered: o.all_covered,
         totalPaise: Number(o.total_paise),
-        lines: o.lines.map((l) => ({ partId: l.part_id, qty: Number(l.qty), pricePaise: l.price_paise, availableQty: Number(l.available_qty), enough: l.enough })),
+        lines: o.lines.map(mapOptionLine),
+        suitable: o.suitable ?? false,
         recommended: o.recommended,
         fulfilmentOptions: o.fulfilment_options,
       }));
+    },
+    async approveLocalMaterial(itemId, expectedPaise) {
+      const r = (await run(
+        supabase.rpc('customer_approve_local', { p_item_id: itemId, p_expected_paise: expectedPaise ?? null }),
+      )) as { total_paise: number };
+      return { totalPaise: Number(r.total_paise) };
+    },
+    async flagLocalPurchase(itemId, detail) {
+      await run(supabase.rpc('customer_flag_local_purchase', { p_item_id: itemId, p_detail: detail }));
+    },
+    async materialReceiptUrl(path) {
+      const { data, error } = await supabase.storage.from('material-receipts').createSignedUrl(path, 300);
+      return error ? null : data.signedUrl;
+    },
+    productPhotoUrl(path) {
+      return supabase.storage.from('shop-products').getPublicUrl(path).data.publicUrl;
+    },
+    async registerPushToken(token, platform) {
+      await run(supabase.rpc('register_push_token', { p_token: token, p_platform: platform, p_app: 'customer' }));
+    },
+    async unregisterPushToken(token) {
+      await run(supabase.rpc('unregister_push_token', { p_token: token }));
     },
     async approveMaterials(caseId, input) {
       const r = (await run(
@@ -569,5 +593,5 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
 /** Used in release builds without a backend: every call fails clearly. */
 export function createUnconfiguredBookingClient(): BookingClient {
   const fail = () => Promise.reject(new BookingError('not_configured'));
-  return { getHomes: fail, getCatalog: fail, mostBookedServices: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail, nowAvailability: fail, slotAvailability: fail, materialOptions: fail, approveMaterials: fail, jobBill: fail, retryNowSearch: fail, moveNowToSlot: fail, addPriority: fail, respondQuote: fail, caseMaterials: fail, materialEstimate: fail, decideMaterial: fail, raiseSos: fail, respondExtension: fail, liveLocation: fail, pinHome: fail, rateJob: fail, reportProblem: fail, attachPhotos: fail, offerToPreferredPro: fail, applianceTypes: fail, applianceCoverage: fail, workshop: fail, respondWorkshop: fail };
+  return { getHomes: fail, getCatalog: fail, mostBookedServices: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail, nowAvailability: fail, slotAvailability: fail, materialOptions: fail, approveMaterials: fail, approveLocalMaterial: fail, flagLocalPurchase: fail, materialReceiptUrl: fail, productPhotoUrl: () => '', registerPushToken: fail, unregisterPushToken: fail, jobBill: fail, retryNowSearch: fail, moveNowToSlot: fail, addPriority: fail, respondQuote: fail, caseMaterials: fail, materialEstimate: fail, decideMaterial: fail, raiseSos: fail, respondExtension: fail, liveLocation: fail, pinHome: fail, rateJob: fail, reportProblem: fail, attachPhotos: fail, offerToPreferredPro: fail, applianceTypes: fail, applianceCoverage: fail, workshop: fail, respondWorkshop: fail };
 }

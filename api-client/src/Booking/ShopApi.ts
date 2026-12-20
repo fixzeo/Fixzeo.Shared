@@ -16,6 +16,11 @@ import {
   type ShopLedgerEntry,
   type ShopSettlement,
   type MaterialItem,
+  type MaterialMatch,
+  type MaterialOptionLine,
+  type MaterialProduct,
+  type LocalMaterialInput,
+  type ShopProduct,
   type MaterialShopOption,
   type MyShop,
   type PhotoFile,
@@ -30,6 +35,106 @@ import {
 
 const PHOTO_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 const BUCKET = 'shop-docs';
+const PRODUCT_BUCKET = 'shop-products';
+const RECEIPT_BUCKET = 'material-receipts';
+
+export interface RawMaterialProduct {
+  inventory_id: string;
+  name: string;
+  brand: string | null;
+  model: string | null;
+  specs: Record<string, string> | null;
+  photo: string | null;
+  price_paise: number;
+  available_qty: number;
+  enough: boolean;
+  match: MaterialMatch;
+}
+
+export interface RawOptionLine {
+  part_id: string;
+  qty: number;
+  price_paise: number | null;
+  available_qty: number;
+  enough: boolean;
+  inventory_id?: string | null;
+  product_name?: string | null;
+  brand?: string | null;
+  model?: string | null;
+  specs?: Record<string, string> | null;
+  photo?: string | null;
+  match?: MaterialMatch | null;
+  products?: RawMaterialProduct[] | null;
+}
+
+/** One line of a shop option, with the product the shop would supply for it. */
+export function mapOptionLine(l: RawOptionLine): MaterialOptionLine {
+  return {
+    partId: l.part_id,
+    qty: Number(l.qty),
+    pricePaise: l.price_paise,
+    availableQty: Number(l.available_qty),
+    enough: l.enough,
+    inventoryId: l.inventory_id ?? null,
+    productName: l.product_name ?? null,
+    brand: l.brand ?? null,
+    model: l.model ?? null,
+    specs: l.specs ?? null,
+    photo: l.photo ?? null,
+    match: l.match ?? null,
+    products: (l.products ?? []).map<MaterialProduct>((p) => ({
+      inventoryId: p.inventory_id,
+      name: p.name,
+      brand: p.brand,
+      model: p.model,
+      specs: p.specs ?? {},
+      photo: p.photo,
+      pricePaise: Number(p.price_paise),
+      availableQty: Number(p.available_qty),
+      enough: p.enough,
+      match: p.match,
+    })),
+  };
+}
+
+/** The server takes the need as snake_case keys; only what the caller set is sent. */
+export function toNeedPayload(i: {
+  partId: string;
+  qty: number;
+  brand?: string;
+  model?: string;
+  specs?: Record<string, string>;
+  note?: string;
+  itemId?: string;
+}): Record<string, unknown> {
+  const out: Record<string, unknown> = { part_id: i.partId, qty: i.qty };
+  if (i.brand) out.brand = i.brand;
+  if (i.model) out.model = i.model;
+  if (i.specs && Object.keys(i.specs).length > 0) out.specs = i.specs;
+  if (i.note) out.note = i.note;
+  if (i.itemId) out.item_id = i.itemId;
+  return out;
+}
+
+interface RawShopProduct {
+  id: string;
+  part_id: string;
+  part_name_en: string;
+  part_name_hi: string;
+  trade: string;
+  unit: ShopProduct['unit'];
+  name: string;
+  brand: string | null;
+  model: string | null;
+  specs: Record<string, string> | null;
+  description: string | null;
+  photo_paths: string[] | null;
+  price_paise: number;
+  stock_qty: number;
+  reserved_qty: number;
+  is_available: boolean;
+  hidden_by_staff: boolean;
+}
 
 interface RawShop {
   id: string;
@@ -102,7 +207,9 @@ interface RawShopOption {
   all_covered: boolean;
   covered: number;
   total_paise: number;
-  lines: { part_id: string; qty: number; price_paise: number | null; available_qty: number; enough: boolean }[];
+  lines: RawOptionLine[];
+  suitable?: boolean;
+  needs_confirmation?: boolean;
   distance_pro_m?: number | null;
   recommended?: boolean;
   fulfilment_options?: MaterialFulfilment[];
@@ -115,6 +222,7 @@ export interface RawJobBill {
   parts_paise: number;
   priority_paise: number;
   materials_paise: number;
+  local_materials_paise?: number;
   total_paise: number;
   open_materials: number;
   pro_paise: number | null;
@@ -129,6 +237,7 @@ export function mapJobBill(r: RawJobBill): JobBill {
     partsPaise: Number(r.parts_paise),
     priorityPaise: Number(r.priority_paise),
     materialsPaise: Number(r.materials_paise),
+    localMaterialsPaise: Number(r.local_materials_paise ?? 0),
     totalPaise: Number(r.total_paise),
     openMaterials: Number(r.open_materials),
     proPaise: r.pro_paise == null ? null : Number(r.pro_paise),
@@ -174,6 +283,25 @@ export interface RawMaterialItem {
   proposed_fulfilment?: MaterialFulfilment | null;
   proposed_shop_delivers?: boolean | null;
   fulfilment?: MaterialFulfilment | null;
+  need_brand?: string | null;
+  need_model?: string | null;
+  need_specs?: Record<string, string> | null;
+  need_note?: string | null;
+  product_name?: string | null;
+  product_brand?: string | null;
+  product_model?: string | null;
+  product_specs?: Record<string, string> | null;
+  product_photo?: string | null;
+  blocked?: boolean;
+  source?: 'partner' | 'local';
+  local_shop_name?: string | null;
+  local_shop_area?: string | null;
+  local_product?: string | null;
+  local_reason?: string | null;
+  receipt_path?: string | null;
+  receipt_amount_paise?: number | null;
+  qty_purchased?: number | null;
+  parent_item_id?: string | null;
 }
 
 export interface RawCaseMaterials {
@@ -182,6 +310,10 @@ export interface RawCaseMaterials {
   origin: CaseMaterials['origin'];
   approved_at: string | null;
   billable_paise: number;
+  local_billable_paise?: number;
+  unresolved?: number;
+  blocked_by_staff?: boolean;
+  local_allowed?: boolean;
   items: RawMaterialItem[];
 }
 
@@ -194,6 +326,10 @@ export function mapCaseMaterials(raw: RawCaseMaterials | null): CaseMaterials | 
     origin: raw.origin,
     approvedAt: raw.approved_at,
     billablePaise: Number(raw.billable_paise),
+    localBillablePaise: Number(raw.local_billable_paise ?? 0),
+    unresolved: Number(raw.unresolved ?? 0),
+    blockedByStaff: raw.blocked_by_staff ?? false,
+    localAllowed: raw.local_allowed ?? false,
     items: raw.items.map<MaterialItem>((i) => ({
       id: i.id,
       partId: i.part_id,
@@ -233,6 +369,25 @@ export function mapCaseMaterials(raw: RawCaseMaterials | null): CaseMaterials | 
       proposedFulfilment: i.proposed_fulfilment ?? null,
       proposedShopDelivers: i.proposed_shop_delivers ?? false,
       fulfilment: i.fulfilment ?? null,
+      needBrand: i.need_brand ?? null,
+      needModel: i.need_model ?? null,
+      needSpecs: i.need_specs ?? {},
+      needNote: i.need_note ?? null,
+      productName: i.product_name ?? null,
+      productBrand: i.product_brand ?? null,
+      productModel: i.product_model ?? null,
+      productSpecs: i.product_specs ?? {},
+      productPhoto: i.product_photo ?? null,
+      blocked: i.blocked ?? false,
+      source: i.source ?? 'partner',
+      localShopName: i.local_shop_name ?? null,
+      localShopArea: i.local_shop_area ?? null,
+      localProduct: i.local_product ?? null,
+      localReason: i.local_reason ?? null,
+      receiptPath: i.receipt_path ?? null,
+      receiptAmountPaise: i.receipt_amount_paise ?? null,
+      qtyPurchased: i.qty_purchased == null ? null : Number(i.qty_purchased),
+      parentItemId: i.parent_item_id ?? null,
     })),
   };
 }
@@ -291,6 +446,11 @@ interface RawShopOrder {
     extra: boolean;
     approval_needed: boolean;
     respond_by?: string | null;
+    product_name?: string | null;
+    brand?: string | null;
+    model?: string | null;
+    photo?: string | null;
+    need_note?: string | null;
   }[];
 }
 
@@ -351,6 +511,24 @@ interface RawShopRepair {
   created_at: string;
   updated_at: string;
   stages: { stage: string; at: string }[];
+}
+
+/** The file type of a photo or receipt the app picked (an image, or a PDF receipt). */
+export function receiptExtension(photo: PhotoFile): string {
+  if (photo.mimeType === 'application/pdf') return 'pdf';
+  return PHOTO_TYPES[photo.mimeType ?? ''] ?? 'jpg';
+}
+
+async function uploadFile(supabase: SupabaseClient, bucket: string, path: string, photo: PhotoFile): Promise<void> {
+  const type = photo.mimeType === 'application/pdf' || (photo.mimeType && PHOTO_TYPES[photo.mimeType]) ? photo.mimeType : 'image/jpeg';
+  let body: ArrayBuffer;
+  try {
+    body = await (await fetch(photo.uri)).arrayBuffer();
+  } catch {
+    throw new BookingError('unknown', 'Could not read the file');
+  }
+  const { error } = await supabase.storage.from(bucket).upload(path, body, { contentType: type, upsert: false });
+  if (error) throw new BookingError('unknown', error.message);
 }
 
 export function createShopApi(
@@ -490,7 +668,7 @@ export function createShopApi(
         supabase.rpc('shops_for_materials', {
           p_lat: query.lat,
           p_lng: query.lng,
-          p_items: query.items.map((i) => ({ part_id: i.partId, qty: i.qty })),
+          p_items: query.items.map(toNeedPayload),
           p_pincode: query.pincode ?? null,
           p_sort: query.sort ?? 'nearest',
           p_limit: query.limit ?? 10,
@@ -513,13 +691,9 @@ export function createShopApi(
         allCovered: o.all_covered,
         covered: o.covered,
         totalPaise: o.total_paise,
-        lines: o.lines.map((l) => ({
-          partId: l.part_id,
-          qty: l.qty,
-          pricePaise: l.price_paise,
-          availableQty: l.available_qty,
-          enough: l.enough,
-        })),
+        lines: o.lines.map(mapOptionLine),
+        suitable: o.suitable ?? false,
+        needsConfirmation: o.needs_confirmation ?? false,
         distanceProM: o.distance_pro_m ?? null,
         recommended: o.recommended ?? false,
         fulfilmentOptions: o.fulfilment_options ?? (o.delivers ? ['pickup', 'delivery'] : ['pickup']),
@@ -529,7 +703,7 @@ export function createShopApi(
       return (await run(
         supabase.rpc('pro_request_materials', {
           p_job_id: jobId,
-          p_items: items.map((i) => ({ part_id: i.partId, qty: i.qty })),
+          p_items: items.map(toNeedPayload),
           p_origin: origin ?? 'service',
         }),
       )) as string;
@@ -539,15 +713,131 @@ export function createShopApi(
         supabase.rpc('pro_choose_shop', { p_request_id: requestId, p_shop_id: shopId, p_item_ids: itemIds ?? null }),
       )) as string;
     },
-    async proposeMaterialShop(requestId, shopId, itemIds, fulfilment) {
+    async proposeMaterialShop(requestId, shopId, itemIds, fulfilment, options) {
       await run(
         supabase.rpc('pro_propose_shop', {
           p_request_id: requestId,
           p_shop_id: shopId,
           p_item_ids: itemIds ?? null,
           p_fulfilment: fulfilment ?? 'pickup',
+          p_picks: options?.picks ? options.picks.map((p) => ({ item_id: p.itemId, inventory_id: p.inventoryId })) : null,
+          p_confirm: options?.confirm ?? false,
         }),
       );
+    },
+    async requestMoreMaterial(itemId, qty) {
+      return (await run(supabase.rpc('pro_request_more', { p_item_id: itemId, p_qty: qty }))) as string;
+    },
+    async reportNoMaterialOption(jobId, reason) {
+      return (await run(supabase.rpc('pro_no_material_option', { p_job_id: jobId, p_reason: reason }))) as string;
+    },
+    async proposeLocalMaterial(itemId, input: LocalMaterialInput) {
+      await run(
+        supabase.rpc('pro_propose_local', {
+          p_item_id: itemId,
+          p_shop_name: input.shopName,
+          p_shop_area: input.shopArea ?? null,
+          p_product: input.product,
+          p_brand: input.brand ?? null,
+          p_model: input.model ?? null,
+          p_specs: input.specs ?? {},
+          p_unit_price_paise: input.unitPricePaise,
+          p_reason: input.reason ?? null,
+        }),
+      );
+    },
+    async recordLocalPurchase({ caseId, itemId, receipt, receiptAmountPaise, qty }) {
+      const path = `${caseId}/${itemId}/${createRandomUuid()}.${receiptExtension(receipt)}`;
+      await uploadFile(supabase, RECEIPT_BUCKET, path, receipt);
+      await run(
+        supabase.rpc('pro_record_local_purchase', {
+          p_item_id: itemId,
+          p_path: path,
+          p_receipt_amount_paise: receiptAmountPaise,
+          p_qty: qty ?? null,
+        }),
+      );
+    },
+    async materialReceiptUrl(path) {
+      const { data, error } = await supabase.storage.from(RECEIPT_BUCKET).createSignedUrl(path, 300);
+      return error ? null : data.signedUrl;
+    },
+    productPhotoUrl(path) {
+      return supabase.storage.from(PRODUCT_BUCKET).getPublicUrl(path).data.publicUrl;
+    },
+    async shopProducts(shopId, query) {
+      const raw = (await run(supabase.rpc('shop_products', { p_shop_id: shopId, p_query: query ?? null }))) as RawShopProduct[] | null;
+      return (raw ?? []).map<ShopProduct>((p) => ({
+        id: p.id,
+        partId: p.part_id,
+        partNameEn: p.part_name_en,
+        partNameHi: p.part_name_hi,
+        trade: p.trade,
+        unit: p.unit,
+        name: p.name,
+        brand: p.brand,
+        model: p.model,
+        specs: p.specs ?? {},
+        description: p.description,
+        photoPaths: p.photo_paths ?? [],
+        pricePaise: Number(p.price_paise),
+        stockQty: Number(p.stock_qty),
+        reservedQty: Number(p.reserved_qty),
+        isAvailable: p.is_available,
+        hiddenByStaff: p.hidden_by_staff,
+      }));
+    },
+    async saveShopProduct(shopId, input) {
+      return (await run(
+        supabase.rpc('shop_save_product', {
+          p_shop_id: shopId,
+          p_inventory_id: input.id ?? null,
+          p_part_id: input.partId,
+          p_name: input.name,
+          p_brand: input.brand ?? null,
+          p_model: input.model ?? null,
+          p_specs: input.specs ?? {},
+          p_description: input.description ?? null,
+          p_price_paise: input.pricePaise,
+          p_stock_qty: input.stockQty,
+          p_available: input.available ?? true,
+        }),
+      )) as string;
+    },
+    async setShopProductPhotos(shopId, productId, keep, add) {
+      if (keep.length + add.length > 4) throw new BookingError('invalid_photos');
+      const paths = [...keep];
+      for (const photo of add) {
+        const path = `${shopId}/${createRandomUuid()}.${receiptExtension(photo)}`;
+        await uploadFile(supabase, PRODUCT_BUCKET, path, photo);
+        paths.push(path);
+      }
+      await run(supabase.rpc('shop_set_product_photos', { p_shop_id: shopId, p_inventory_id: productId, p_paths: paths }));
+    },
+    async removeShopProduct(shopId, productId) {
+      await run(supabase.rpc('shop_remove_product', { p_shop_id: shopId, p_inventory_id: productId }));
+    },
+    async shopProductHistory(shopId, productId) {
+      const raw = (await run(supabase.rpc('shop_product_history', { p_shop_id: shopId, p_inventory_id: productId }))) as {
+        prices: { old_price_paise: number | null; new_price_paise: number; at: string }[];
+        moves: { kind: string; stock_delta: number; reserved_delta: number; stock_after: number; at: string }[];
+      };
+      return {
+        prices: raw.prices.map((p) => ({ oldPricePaise: p.old_price_paise, newPricePaise: p.new_price_paise, at: p.at })),
+        moves: raw.moves.map((m) => ({
+          kind: m.kind,
+          stockDelta: m.stock_delta,
+          reservedDelta: m.reserved_delta,
+          stockAfter: m.stock_after,
+          at: m.at,
+        })),
+      } satisfies ShopStockHistory;
+    },
+    async acceptOrder(orderId) {
+      await run(supabase.rpc('shop_accept_order', { p_order_id: orderId }));
+    },
+    async rejectOrder(orderId) {
+      await run(supabase.rpc('shop_reject_order', { p_order_id: orderId }));
     },
     async jobBill(caseId) {
       return mapJobBill((await run(supabase.rpc('job_bill', { p_case_id: caseId }))) as RawJobBill);
@@ -716,6 +1006,11 @@ export function createShopApi(
           extra: i.extra,
           approvalNeeded: i.approval_needed,
           respondBy: i.respond_by ?? null,
+          productName: i.product_name ?? null,
+          brand: i.brand ?? null,
+          model: i.model ?? null,
+          photo: i.photo ?? null,
+          needNote: i.need_note ?? null,
         })),
       }));
     },

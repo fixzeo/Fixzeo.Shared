@@ -240,6 +240,12 @@ export function createDevBookingClient({
     // Direct Service materials and the shared bill need the real server.
     materialOptions: async () => [],
     approveMaterials: () => Promise.reject(new BookingError('not_configured')),
+    approveLocalMaterial: () => Promise.reject(new BookingError('not_configured')),
+    flagLocalPurchase: () => Promise.reject(new BookingError('not_configured')),
+    materialReceiptUrl: async () => null,
+    productPhotoUrl: () => '',
+    registerPushToken: async () => undefined,
+    unregisterPushToken: async () => undefined,
     jobBill: () => Promise.reject(new BookingError('not_configured')),
     // Same rules as respond_quote(): only a waiting quote can be decided.
     async respondQuote(caseId, approve) {
