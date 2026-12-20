@@ -237,6 +237,16 @@ export function createDevBookingClient({
       return { basis: 'estimated' as const, materials: [], estimatedPaise: 0, complete: true };
     },
     decideMaterial: () => Promise.reject(new BookingError('not_configured')),
+    // Direct Service materials and the shared bill need the real server.
+    materialOptions: async () => [],
+    approveMaterials: () => Promise.reject(new BookingError('not_configured')),
+    approveLocalMaterial: () => Promise.reject(new BookingError('not_configured')),
+    flagLocalPurchase: () => Promise.reject(new BookingError('not_configured')),
+    materialReceiptUrl: async () => null,
+    productPhotoUrl: () => '',
+    registerPushToken: async () => undefined,
+    unregisterPushToken: async () => undefined,
+    jobBill: () => Promise.reject(new BookingError('not_configured')),
     // Same rules as respond_quote(): only a waiting quote can be decided.
     async respondQuote(caseId, approve) {
       await wait();
@@ -273,6 +283,11 @@ export function createDevBookingClient({
     // One demo customer is too few to rank: Home shows its hand-picked list instead.
     mostBookedServices: async () => [],
     nowAvailability: async (_homeId, trade) => (trade === NOT_NOW_TRADE ? 'no_expert_nearby' : 'available'),
+    // Today only, as on the server; the demo treats every slot as covered.
+    slotAvailability: async () => {
+      const today = getBookableSlotDays(new Date(), 0)[0];
+      return (today?.slots ?? []).map((s) => ({ start: s.start, date: today!.date, hour: s.startHour, available: s.available }));
+    },
     async retryNowSearch(caseId) {
       await wait();
       const found = (await readBookings()).find((b) => b.id === caseId);

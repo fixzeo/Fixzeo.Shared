@@ -18,6 +18,7 @@ import {
   type ProClient,
   type ProJob,
   type PartOption,
+  type JobBill,
   type PaymentReceipt,
   type ShopSuggestion,
   type ApplianceSetup,
@@ -390,7 +391,7 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
         rating_avg: number | string | null;
         rating_count: number;
         unpaid: { job_id: string; title: string; trade: Trade; total_paise: number; done_at: string | null }[];
-        recent: { job_id: string; title: string; trade: Trade; method: 'cash' | 'online'; total_paise: number; pro_paise: number; parts_paise: number; at: string }[];
+        recent: { job_id: string; title: string; trade: Trade; method: 'cash' | 'online'; total_paise: number; pro_paise: number; parts_paise: number; materials_paise?: number; at: string }[];
       };
       return {
         weekPaise: e.week_paise,
@@ -408,6 +409,7 @@ export function createSupabaseProClient(supabase: SupabaseClient): ProClient {
           totalPaise: r.total_paise,
           proPaise: r.pro_paise,
           partsPaise: r.parts_paise,
+          materialsPaise: r.materials_paise ?? 0,
           at: r.at,
         })),
       } satisfies ProEarnings;
@@ -1122,6 +1124,18 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
     },
     setShopStock: () => Promise.reject(new BookingError('not_configured')),
     removeShopStock: () => Promise.reject(new BookingError('not_configured')),
+    async shopProducts() {
+      return [];
+    },
+    saveShopProduct: () => Promise.reject(new BookingError('not_configured')),
+    setShopProductPhotos: () => Promise.reject(new BookingError('not_configured')),
+    removeShopProduct: () => Promise.reject(new BookingError('not_configured')),
+    async shopProductHistory() {
+      return { prices: [], moves: [] };
+    },
+    productPhotoUrl: () => '',
+    acceptOrder: () => Promise.reject(new BookingError('not_configured')),
+    rejectOrder: () => Promise.reject(new BookingError('not_configured')),
     async shopStockHistory() {
       return { prices: [], moves: [] };
     },
@@ -1134,6 +1148,13 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
     },
     requestMaterials: () => Promise.reject(new BookingError('not_configured')),
     chooseMaterialShop: () => Promise.reject(new BookingError('not_configured')),
+    proposeMaterialShop: () => Promise.reject(new BookingError('not_configured')),
+    requestMoreMaterial: () => Promise.reject(new BookingError('not_configured')),
+    reportNoMaterialOption: () => Promise.reject(new BookingError('not_configured')),
+    reportShopCannotSupply: () => Promise.reject(new BookingError('not_configured')),
+    proposeLocalMaterial: () => Promise.reject(new BookingError('not_configured')),
+    recordLocalPurchase: () => Promise.reject(new BookingError('not_configured')),
+    materialReceiptUrl: async () => null,
     reportMaterialUse: () => Promise.reject(new BookingError('not_configured')),
     returnMaterial: () => Promise.reject(new BookingError('not_configured')),
     receiveMaterial: () => Promise.reject(new BookingError('not_configured')),
@@ -1201,6 +1222,27 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
       await writeJobs(jobs.filter((d) => d !== dev));
       await rememberDone(dev.job);
     },
+    // As job_bill(): what collectCash will record. The demo has no shop materials, so they are always zero.
+    async jobBill(jobId) {
+      const done = (await readDone()).find((d) => d.jobId === jobId);
+      const live = (await readJobs()).find((d) => d.job.jobId === jobId && d.job.status === 'started');
+      const existing = (await readPayments()).find((p) => p.jobId === jobId);
+      if (!done && !live && !existing) throw new BookingError('not_found');
+      const total = existing?.totalPaise ?? done?.totalPaise ?? live?.job.quote?.totalPaise ?? live?.job.estimatePaise ?? 0;
+      const parts = existing?.partsPaise ?? done?.partsPaise ?? live?.job.quote?.partsTotalPaise ?? 0;
+      return {
+        status: existing ? 'paid' : 'due',
+        method: existing ? 'cash' : null,
+        labourPaise: total - parts,
+        partsPaise: parts,
+        priorityPaise: 0,
+        materialsPaise: 0,
+        localMaterialsPaise: 0,
+        totalPaise: total,
+        openMaterials: 0,
+        proPaise: splitLabour(total - parts).pro + parts,
+      } satisfies JobBill;
+    },
     // As collect_cash(): the bill, the pro's share (80% of labour plus all parts) and Fixzeo's, once per job.
     async collectCash(jobId) {
       const done = (await readDone()).find((d) => d.jobId === jobId);
@@ -1243,7 +1285,7 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
         ratingAvg: null,
         ratingCount: 0,
         unpaid: (await readDone()).filter((d) => !paid.has(d.jobId)).map((d) => ({ jobId: d.jobId, title: d.title, trade: d.trade, totalPaise: d.totalPaise, doneAt: d.doneAt })),
-        recent: payments.slice(0, 20).map((p) => ({ jobId: p.jobId, title: p.title, trade: p.trade, method: 'cash' as const, totalPaise: p.totalPaise, proPaise: p.proPaise, partsPaise: p.partsPaise, at: p.at })),
+        recent: payments.slice(0, 20).map((p) => ({ jobId: p.jobId, title: p.title, trade: p.trade, method: 'cash' as const, totalPaise: p.totalPaise, proPaise: p.proPaise, partsPaise: p.partsPaise, materialsPaise: 0, at: p.at })),
       } satisfies ProEarnings;
     },
     async raiseSos(jobId) {
@@ -1263,10 +1305,8 @@ export function createDevProClient({ storage }: { storage: KeyValueStorage }): P
       const done = input.done.trim();
       const left = input.left.trim();
       if (done.length < 3 || done.length > 500 || left.length < 3 || left.length > 500) throw new BookingError('invalid_extension');
-      // A fixed-price quick fix may ask for one more day, only to wait for a part.
-      if (dev.job.jobType === 'quick_fix' && (input.reason !== 'waiting_for_material' || dev.job.visitNo >= 2)) {
-        throw new BookingError('not_allowed_for_quick_fix');
-      }
+      // A Direct Service is one visit at a fixed price: no extra day, whatever the reason.
+      if (dev.job.jobType === 'quick_fix') throw new BookingError('not_allowed_for_quick_fix');
       if (!isBookableSlot(input.slotStart) || Date.parse(input.slotStart) > Date.now() + MAX_VISIT_DAYS_AHEAD * 24 * 60 * 60 * 1000) {
         throw new BookingError('slot_unavailable');
       }
@@ -1498,16 +1538,32 @@ export function createUnconfiguredProClient(): ProClient {
     shopCatalogue: fail,
     setShopStock: fail,
     removeShopStock: fail,
+    shopProducts: fail,
+    saveShopProduct: fail,
+    setShopProductPhotos: fail,
+    removeShopProduct: fail,
+    shopProductHistory: fail,
+    productPhotoUrl: () => '',
+    acceptOrder: fail,
+    rejectOrder: fail,
     shopStockHistory: fail,
     proposePart: fail,
     shopProposals: fail,
     shopsForMaterials: fail,
     requestMaterials: fail,
     chooseMaterialShop: fail,
+    proposeMaterialShop: fail,
+    jobBill: fail,
     reportMaterialUse: fail,
     returnMaterial: fail,
     receiveMaterial: fail,
     cancelMaterialItem: fail,
+    requestMoreMaterial: fail,
+    reportNoMaterialOption: fail,
+    reportShopCannotSupply: fail,
+    proposeLocalMaterial: fail,
+    recordLocalPurchase: fail,
+    materialReceiptUrl: fail,
     caseMaterials: fail,
     suggestedMaterials: fail,
     shopLedger: fail,

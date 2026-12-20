@@ -308,6 +308,14 @@ export type BookingErrorCode =
   | 'owner_pending'
   | 'not_owner'
   | 'materials_open'
+  | 'materials_pending'
+  | 'material_declined'
+  | 'confirm_product'
+  | 'product_not_suitable'
+  | 'product_exists'
+  | 'invalid_product'
+  | 'registered_shop_available'
+  | 'invalid_receipt'
   | 'shop_closed'
   | 'shop_not_eligible'
   | 'own_shop_not_allowed'
@@ -320,6 +328,9 @@ export type BookingErrorCode =
   | 'invalid_qty'
   | 'out_of_stock'
   | 'approval_needed'
+  | 'price_changed'
+  | 'duplicate_part'
+  | 'slot_full'
   | 'count_mismatch'
   | 'shop_not_ok'
   | 'value_too_high'
@@ -399,6 +410,14 @@ const SERVER_CODES: readonly BookingErrorCode[] = [
   'owner_pending',
   'not_owner',
   'materials_open',
+  'materials_pending',
+  'material_declined',
+  'confirm_product',
+  'product_not_suitable',
+  'product_exists',
+  'invalid_product',
+  'registered_shop_available',
+  'invalid_receipt',
   'shop_closed',
   'shop_not_eligible',
   'own_shop_not_allowed',
@@ -411,6 +430,9 @@ const SERVER_CODES: readonly BookingErrorCode[] = [
   'invalid_qty',
   'out_of_stock',
   'approval_needed',
+  'price_changed',
+  'duplicate_part',
+  'slot_full',
   'count_mismatch',
   'shop_not_ok',
   'value_too_high',
@@ -460,6 +482,8 @@ export interface BookingClient {
   mostBookedServices(): Promise<string[]>;
   /** Can an expert come now to this home? (Instant Quick Fix only.) */
   nowAvailability(homeId: string, trade: Trade): Promise<NowAvailability>;
+  /** The slots a Direct Service can be booked for (today only), each marked available only where experts really cover it. */
+  slotAvailability(homeId: string, trade: Trade): Promise<SlotAvailability[]>;
   /** After the search ran out: look again. Fails with no_expert_nearby when nobody is free. */
   retryNowSearch(caseId: string): Promise<void>;
   /** After the search ran out (or while it runs): book the same job for a time slot instead. */
@@ -478,6 +502,26 @@ export interface BookingClient {
   materialEstimate(homeId: string, items: { serviceId: string; quantity: number }[]): Promise<MaterialEstimate>;
   /** Approve or decline a material that waits for the customer (an extra, or a price above what he approved). */
   decideMaterial(itemId: string, approve: boolean): Promise<void>;
+  /** Direct Service: eligible shops around the home for the materials waiting for approval, with the recommendation. */
+  materialOptions(caseId: string): Promise<CustomerShopOption[]>;
+  /**
+   * Direct Service: approve what the expert proposed (optionally another shop, or delivery). Only now is the order
+   * sent to the shop. `expectedPaise` is the total the customer saw: if the price moved the call fails with price_changed.
+   */
+  approveMaterials(caseId: string, input?: { shopId?: string; fulfilment?: MaterialFulfilment; expectedPaise?: number }): Promise<{ items: number; totalPaise: number }>;
+  /** Direct Service: approve a purchase at a local (non-partner) shop before the expert buys it. Declining uses decideMaterial. */
+  approveLocalMaterial(itemId: string, expectedPaise?: number): Promise<{ totalPaise: number }>;
+  /** Dispute a local purchase before it is billed. Staff decide; nothing is charged meanwhile. */
+  flagLocalPurchase(itemId: string, detail: string): Promise<void>;
+  /** A short-lived link to a purchase receipt (private file), or null when it cannot be opened. */
+  materialReceiptUrl(path: string): Promise<string | null>;
+  /** The public link of a shop product photo. */
+  productPhotoUrl(path: string): string;
+  /** Receive alerts on this device (the customer app registers once signed in). */
+  registerPushToken(token: string, platform: 'ios' | 'android'): Promise<void>;
+  unregisterPushToken(token: string): Promise<void>;
+  /** The bill of a booking: due now or paid, split into labour, parts, priority and materials. */
+  jobBill(caseId: string): Promise<JobBill>;
   /** Ask the Fixzeo safety team for help on a live job. Returns the SOS id; pressing again soon returns the same one. */
   raiseSos(jobId: string, where: DeviceLocation | null): Promise<string>;
   /** Approve or decline the expert's request for another day. */
@@ -551,6 +595,37 @@ export interface LiveStatus {
 
 /** Whether "now" can work for a home and trade, checked before booking. */
 export type NowAvailability = 'available' | 'closed' | 'no_service_area' | 'no_expert_nearby';
+
+/** One bookable Direct Service slot. */
+export interface SlotAvailability {
+  /** ISO start time. */
+  start: string;
+  /** Local (India) date, yyyy-mm-dd. */
+  date: string;
+  hour: number;
+  /** False when no expert could realistically take it. */
+  available: boolean;
+}
+
+export type MaterialFulfilment = 'pickup' | 'delivery';
+
+/** What the customer owes (or paid) for a booking. Same numbers the expert is asked to collect. */
+export interface JobBill {
+  status: 'due' | 'paid';
+  method: 'cash' | 'online' | null;
+  labourPaise: number;
+  partsPaise: number;
+  priorityPaise: number;
+  /** Used partner-shop materials only. */
+  materialsPaise: number;
+  /** Used material bought at a local shop that is not a Fixzeo partner (its own bill line). */
+  localMaterialsPaise: number;
+  totalPaise: number;
+  /** Materials still with the expert or on their way back: the bill is not final while this is above zero. */
+  openMaterials: number;
+  /** Only for the expert on the job. */
+  proPaise: number | null;
+}
 
 export type ExtensionReason = 'more_work_found' | 'waiting_for_material' | 'bigger_than_quoted' | 'drying_time' | 'other';
 
@@ -835,6 +910,8 @@ export interface EarningLine {
   totalPaise: number;
   proPaise: number;
   partsPaise: number;
+  /** Shop materials used on the job: billed to the customer, paid to the shop, not part of the expert's share. */
+  materialsPaise: number;
   at: string;
 }
 
@@ -1051,12 +1128,60 @@ export interface ShopCatalogueItem {
   brand: string | null;
 }
 
+/** A purchase at a local shop that is not a Fixzeo partner. */
+export interface LocalMaterialInput {
+  shopName: string;
+  shopArea?: string;
+  product: string;
+  brand?: string;
+  model?: string;
+  specs?: Record<string, string>;
+  unitPricePaise: number;
+  reason?: string;
+}
+
 export interface ShopStockInput {
   partId: string;
   pricePaise: number;
   stockQty: number;
   available?: boolean;
   brand?: string;
+}
+
+/** One product a shop lists: its brand, model and specifications under a material type. */
+export interface ShopProduct {
+  id: string;
+  partId: string;
+  partNameEn: string;
+  partNameHi: string;
+  trade: string;
+  unit: MaterialUnit;
+  name: string;
+  brand: string | null;
+  model: string | null;
+  specs: Record<string, string>;
+  description: string | null;
+  photoPaths: string[];
+  pricePaise: number;
+  stockQty: number;
+  reservedQty: number;
+  isAvailable: boolean;
+  /** Staff hid it from every search; the shop cannot show it again. */
+  hiddenByStaff: boolean;
+}
+
+export interface ShopProductInput {
+  /** Omit to add a new product. */
+  id?: string;
+  partId: string;
+  name: string;
+  brand?: string;
+  model?: string;
+  specs?: Record<string, string>;
+  description?: string;
+  pricePaise: number;
+  stockQty: number;
+  available?: boolean;
 }
 
 export interface ShopStockHistory {
@@ -1079,6 +1204,48 @@ export interface ShopPartProposal {
 export interface MaterialNeed {
   partId: string;
   qty: number;
+  /** The expert's exact need. Only products that match what is stated are offered. */
+  brand?: string;
+  model?: string;
+  specs?: Record<string, string>;
+  note?: string;
+  /** With a booking: the line this search is for (the server then reads the need and the declined products from it). */
+  itemId?: string;
+}
+
+/** How well a shop product answers the need: exact; a staff-recorded equivalent type; or the shop did not state something asked for. */
+export type MaterialMatch = 'exact' | 'alternative' | 'unconfirmed';
+
+export interface MaterialProduct {
+  inventoryId: string;
+  name: string;
+  brand: string | null;
+  model: string | null;
+  specs: Record<string, string>;
+  /** Storage path of the first photo (see productPhotoUrl). */
+  photo: string | null;
+  pricePaise: number;
+  availableQty: number;
+  enough: boolean;
+  match: MaterialMatch;
+}
+
+export interface MaterialOptionLine {
+  partId: string;
+  qty: number;
+  pricePaise: number | null;
+  availableQty: number;
+  enough: boolean;
+  /** The shop's best product for the line (null when it has none that matches). */
+  inventoryId: string | null;
+  productName: string | null;
+  brand: string | null;
+  model: string | null;
+  specs: Record<string, string> | null;
+  photo: string | null;
+  match: MaterialMatch | null;
+  /** Up to five matching products of this shop, best first. */
+  products: MaterialProduct[];
 }
 
 /** A shop that can supply some or all of the parts an expert needs, nearest and best first. */
@@ -1101,7 +1268,32 @@ export interface MaterialShopOption {
   covered: number;
   /** Price of the lines the shop can fully supply. */
   totalPaise: number;
-  lines: { partId: string; qty: number; pricePaise: number | null; availableQty: number; enough: boolean }[];
+  lines: MaterialOptionLine[];
+  /** With a case: how far the shop is from the expert's position (a convenience, the distance above is from the customer's home). */
+  distanceProM: number | null;
+  /** Every line is covered with an exact (or staff-recorded equivalent) product. */
+  suitable: boolean;
+  /** A line has a product that does not state something the need asks for: the expert must confirm it. */
+  needsConfirmation: boolean;
+  /** The best mix of price, distance and stock. Never just the cheapest. */
+  recommended: boolean;
+  fulfilmentOptions: MaterialFulfilment[];
+}
+
+/** A shop option as the customer sees it: no phone, no street address. */
+export interface CustomerShopOption {
+  shopId: string;
+  name: string;
+  pincode: string;
+  distanceM: number;
+  openNow: boolean | null;
+  closesAt: string | null;
+  allCovered: boolean;
+  totalPaise: number;
+  lines: MaterialOptionLine[];
+  suitable: boolean;
+  recommended: boolean;
+  fulfilmentOptions: MaterialFulfilment[];
 }
 
 export interface ShopsForMaterialsQuery {
@@ -1109,8 +1301,10 @@ export interface ShopsForMaterialsQuery {
   lng: number;
   items: MaterialNeed[];
   pincode?: string;
-  /** 'nearest' (default) or 'cheapest': the lowest total first among shops that cover the same parts. */
-  sort?: 'nearest' | 'cheapest';
+  /** 'nearest' (default), 'cheapest' (lowest total first among shops that cover the same parts) or 'best' (price + distance). */
+  sort?: 'nearest' | 'cheapest' | 'best';
+  /** The booking the materials are for: shops are then found around the CUSTOMER's address. */
+  caseId?: string;
   limit?: number;
   /** Closed shops are left out unless this is set; then they come last. */
   includeClosed?: boolean;
@@ -1128,7 +1322,9 @@ export type MaterialItemStatus =
   | 'return_received'
   | 'return_verified'
   | 'cancelled'
-  | 'disputed';
+  | 'disputed'
+  /** Local-shop purchase the customer approved; waiting for the expert to buy it and upload the receipt. */
+  | 'approved_local';
 
 /** One material on a booking, from request to use or return. Quantities are in the part's unit. */
 export interface MaterialItem {
@@ -1171,6 +1367,40 @@ export interface MaterialItem {
   shopDeclined: boolean;
   /** Shops that may not be offered this item again. Expert and staff only. */
   excludedShopIds: string[];
+  /** Direct Service: the expert proposed a shop and the customer has not approved yet. Nothing is ordered until he does. */
+  proposalPending: boolean;
+  proposedShopId: string | null;
+  proposedShopName: string | null;
+  proposedUnitPricePaise: number | null;
+  proposedTotalPaise: number | null;
+  proposedFulfilment: MaterialFulfilment | null;
+  proposedShopDelivers: boolean;
+  /** Pickup by the expert or delivery by the shop, once the order exists. */
+  fulfilment: MaterialFulfilment | null;
+  /** The expert's exact need. */
+  needBrand: string | null;
+  needModel: string | null;
+  needSpecs: Record<string, string>;
+  needNote: string | null;
+  /** The product (brand, model, specifications, photo) proposed or supplied. */
+  productName: string | null;
+  productBrand: string | null;
+  productModel: string | null;
+  productSpecs: Record<string, string>;
+  productPhoto: string | null;
+  /** The customer declined what was proposed: the line stays open until something else is approved (or staff decide). */
+  blocked: boolean;
+  /** 'local' = bought at a local shop that is not a Fixzeo partner. */
+  source: 'partner' | 'local';
+  localShopName: string | null;
+  localShopArea: string | null;
+  localProduct: string | null;
+  localReason: string | null;
+  receiptPath: string | null;
+  receiptAmountPaise: number | null;
+  qtyPurchased: number | null;
+  /** An "I need more" line added to this earlier line. */
+  parentItemId: string | null;
 }
 
 export interface CaseMaterials {
@@ -1180,6 +1410,14 @@ export interface CaseMaterials {
   approvedAt: string | null;
   /** Used quantity times issue price, summed. Only what was used is charged. */
   billablePaise: number;
+  /** Used material bought at local shops: a separate bill line. */
+  localBillablePaise: number;
+  /** Lines still to settle: waiting for the customer or the shop, declined, or approved but not yet supplied. */
+  unresolved: number;
+  /** Staff are looking at a material nobody could supply. */
+  blockedByStaff: boolean;
+  /** Expert only: a line may be bought at a local shop because no registered shop can supply it. */
+  localAllowed: boolean;
   items: MaterialItem[];
 }
 
@@ -1261,6 +1499,12 @@ export interface ShopOrderItem {
   approvalNeeded: boolean;
   /** While waiting for the shop: the time by which it must answer. */
   respondBy: string | null;
+  /** The product the customer approved (so the shop hands over the right one). */
+  productName: string | null;
+  brand: string | null;
+  model: string | null;
+  photo: string | null;
+  needNote: string | null;
 }
 
 export interface ShopOrder {
@@ -1271,10 +1515,21 @@ export interface ShopOrder {
   proName: string;
   /** The expert on the order belongs to this shop. */
   ownShop: boolean;
+  /** The expert collects it, or the shop delivers it. */
+  fulfilment: MaterialFulfilment;
+  /** For a delivery: landmark and pincode only. */
+  deliveryArea: string | null;
   items: ShopOrderItem[];
 }
 
-export type NotificationKind = 'job_offer' | 'material_order' | 'material_update' | 'repair_update' | 'business_status';
+export type NotificationKind =
+  | 'job_offer'
+  | 'material_order'
+  | 'material_update'
+  | 'repair_update'
+  | 'business_status'
+  | 'material_approval'
+  | 'material_decision';
 
 /** One entry of the in-app inbox. The text is built in the app from kind and params. */
 export interface AppNotification {
@@ -1324,6 +1579,19 @@ export interface ShopClient {
   /** Set (or change) the shop's price and stock for a part. The shop must be active. */
   setShopStock(shopId: string, input: ShopStockInput): Promise<void>;
   removeShopStock(shopId: string, partId: string): Promise<void>;
+  /** The shop's own products (several per material type, each with brand, model, specifications, price and stock). */
+  shopProducts(shopId: string, query?: string): Promise<ShopProduct[]>;
+  /** Add or change a product. Returns its id. Fails with product_exists for the same name, brand and model. */
+  saveShopProduct(shopId: string, input: ShopProductInput): Promise<string>;
+  /** Upload new photos and keep the listed ones (at most four in all). */
+  setShopProductPhotos(shopId: string, productId: string, keep: string[], add: PhotoFile[]): Promise<void>;
+  removeShopProduct(shopId: string, productId: string): Promise<void>;
+  shopProductHistory(shopId: string, productId: string): Promise<ShopStockHistory>;
+  /** The public link of a shop product photo. */
+  productPhotoUrl(path: string): string;
+  /** Accept every waiting line of an order, or reject all of them (the expert is then given another shop or product). */
+  acceptOrder(orderId: string): Promise<void>;
+  rejectOrder(orderId: string): Promise<void>;
   shopStockHistory(shopId: string, partId: string): Promise<ShopStockHistory>;
   /** Ask staff to add a material the catalogue lacks. Returns its id. */
   proposePart(shopId: string, input: { name: string; trade: string; unit?: MaterialUnit }): Promise<string>;
@@ -1334,8 +1602,33 @@ export interface ShopClient {
   // Expert: the materials of a booking
   /** Ask for materials on an active job. Returns the request id (one per booking). */
   requestMaterials(jobId: string, items: MaterialNeed[], origin?: 'service' | 'quote'): Promise<string>;
-  /** Send the waiting items (or the chosen ones) to one shop. Returns the order id. */
+  /** Send the waiting items (or the chosen ones) to one shop. Returns the order id. Inspection jobs only. */
   chooseMaterialShop(requestId: string, shopId: string, itemIds?: string[]): Promise<string>;
+  /**
+   * Direct Service: propose a shop for the waiting items. The customer approves material, shop, price and pickup or
+   * delivery; only then does the order reach the shop and stock get reserved.
+   */
+  proposeMaterialShop(
+    requestId: string,
+    shopId: string,
+    itemIds?: string[],
+    fulfilment?: MaterialFulfilment,
+    options?: { picks?: { itemId: string; inventoryId: string }[]; confirm?: boolean },
+  ): Promise<void>;
+  /** Ask for more of an approved material: a new line that is proposed and approved like any other. Returns its id. */
+  requestMoreMaterial(itemId: string, qty: number): Promise<string>;
+  /** Nobody can supply a material the customer accepts: staff take it from here. Charges nobody. Returns the block id. */
+  reportNoMaterialOption(jobId: string, reason: string): Promise<string>;
+  /** After checking with a registered shop whose product the expert still had to verify: it cannot supply a suitable one. Leaves that shop out; may open the local fallback. */
+  reportShopCannotSupply(itemId: string, shopId: string, reason: string): Promise<{ localAllowed: boolean }>;
+  /** No registered shop can supply the line: propose buying it at a local shop. Nothing is bought before the customer approves. */
+  proposeLocalMaterial(itemId: string, input: LocalMaterialInput): Promise<void>;
+  /** After buying: attach the receipt photo and what it says was paid. The material can then be used and is billed. */
+  recordLocalPurchase(input: { caseId: string; itemId: string; receipt: PhotoFile; receiptAmountPaise: number; qty?: number }): Promise<void>;
+  /** A short-lived link to a purchase receipt (private file), or null when it cannot be opened. */
+  materialReceiptUrl(path: string): Promise<string | null>;
+  /** The bill the Collect card shows: the same amount collectCash records. Takes the booking's id or the job's id. */
+  jobBill(caseOrJobId: string): Promise<JobBill>;
   /** Say how much you have used so far (it can only go up). */
   reportMaterialUse(itemId: string, consumed: number): Promise<void>;
   /** Bring back everything not used. */

@@ -67,23 +67,31 @@ describe('dev pro client', () => {
     expect((await pro.jobs()).some((j) => j.jobId === id)).toBe(false);
   });
 
-  it('books the next visit when the customer approves another day', async () => {
+  it('refuses an extra day for a Direct Service, whatever the reason', async () => {
     await pro.setOnline(true);
     const now = (await pro.offers())[0]!;
     await pro.accept(now.jobId);
     for (const step of ['en_route', 'arrived'] as const) await pro.advance(now.jobId, step);
     await pro.advance(now.jobId, 'started', '4821');
     const slotStart = getBookableSlotDays()[1]!.slots.find((s) => s.available)!.start;
-    await expect(pro.requestExtension(now.jobId, { reason: 'drying_time', done: 'x', left: 'Paint', slotStart })).rejects.toEqual(
-      new BookingError('invalid_extension'),
-    );
-    // A fixed-price quick fix may ask for another day only to wait for a part.
     await expect(pro.requestExtension(now.jobId, { reason: 'drying_time', done: 'Wall plastered', left: 'Paint it', slotStart })).rejects.toEqual(
       new BookingError('not_allowed_for_quick_fix'),
     );
-    await pro.requestExtension(now.jobId, { reason: 'waiting_for_material', done: 'Wall plastered', left: 'Paint it', slotStart });
+    await expect(pro.requestExtension(now.jobId, { reason: 'waiting_for_material', done: 'Wall plastered', left: 'Paint it', slotStart })).rejects.toEqual(
+      new BookingError('not_allowed_for_quick_fix'),
+    );
+  });
+
+  it('books the next visit when the customer approves another day on an inspection', async () => {
+    await pro.setOnline(true);
+    const id = await startInspection();
+    const slotStart = getBookableSlotDays()[1]!.slots.find((s) => s.available)!.start;
+    await expect(pro.requestExtension(id, { reason: 'drying_time', done: 'x', left: 'Paint', slotStart })).rejects.toEqual(
+      new BookingError('invalid_extension'),
+    );
+    await pro.requestExtension(id, { reason: 'waiting_for_material', done: 'Wall plastered', left: 'Paint it', slotStart });
     later(5000);
-    const job = (await pro.jobs()).find((j) => j.jobId === now.jobId)!;
+    const job = (await pro.jobs()).find((j) => j.jobId === id)!;
     expect([job.status, job.visitNo, job.requestedNow, job.slotStart, job.handover?.left]).toEqual(['accepted', 2, false, slotStart, 'Paint it']);
   });
 

@@ -1,9 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CaseStatus, CityTier, JobType, Trade } from '@fixzeo/shared';
 
-import { BookingError, createRandomUuid, type ApplianceType, type Booking, type BookingAppliance, type BookingClient, type BookingPayment, type MaterialUnit, type CasePhotoKind, type WarrantyClaim, type CatalogService, type HomeSummary, type ExtensionReason, type JobStatus, type LiveStatus, type NowAvailability } from './BookingTypes';
+import { BookingError, createRandomUuid, type ApplianceType, type Booking, type BookingAppliance, type BookingClient, type BookingPayment, type MaterialUnit, type CasePhotoKind, type WarrantyClaim, type CatalogService, type HomeSummary, type ExtensionReason, type JobStatus, type LiveStatus, type MaterialFulfilment, type NowAvailability, type SlotAvailability } from './BookingTypes';
 import { toGeography } from './Geo';
-import { mapCaseMaterials, type RawCaseMaterials } from './ShopApi';
+import { mapCaseMaterials, mapJobBill, mapOptionLine, type RawCaseMaterials, type RawJobBill, type RawOptionLine } from './ShopApi';
 import { createWorkshopApi } from './WorkshopApi';
 
 export { run as runSupabaseQuery };
@@ -428,6 +428,78 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
         })),
       };
     },
+    async slotAvailability(homeId, trade) {
+      const rows = (await run(supabase.rpc('slot_availability', { p_home_id: homeId, p_trade: trade }))) as SlotAvailability[] | null;
+      return (rows ?? []).map((r) => ({ start: r.start, date: r.date, hour: Number(r.hour), available: r.available }));
+    },
+    async materialOptions(caseId) {
+      const raw = (await run(supabase.rpc('customer_material_options', { p_case_id: caseId }))) as
+        | {
+            shop_id: string;
+            name: string;
+            pincode: string;
+            distance_m: number;
+            open_now: boolean | null;
+            closes_at: string | null;
+            all_covered: boolean;
+            total_paise: number;
+            lines: RawOptionLine[];
+            suitable?: boolean;
+            recommended: boolean;
+            fulfilment_options: MaterialFulfilment[];
+          }[]
+        | null;
+      return (raw ?? []).map((o) => ({
+        shopId: o.shop_id,
+        name: o.name,
+        pincode: o.pincode,
+        distanceM: o.distance_m,
+        openNow: o.open_now,
+        closesAt: o.closes_at,
+        allCovered: o.all_covered,
+        totalPaise: Number(o.total_paise),
+        lines: o.lines.map(mapOptionLine),
+        suitable: o.suitable ?? false,
+        recommended: o.recommended,
+        fulfilmentOptions: o.fulfilment_options,
+      }));
+    },
+    async approveLocalMaterial(itemId, expectedPaise) {
+      const r = (await run(
+        supabase.rpc('customer_approve_local', { p_item_id: itemId, p_expected_paise: expectedPaise ?? null }),
+      )) as { total_paise: number };
+      return { totalPaise: Number(r.total_paise) };
+    },
+    async flagLocalPurchase(itemId, detail) {
+      await run(supabase.rpc('customer_flag_local_purchase', { p_item_id: itemId, p_detail: detail }));
+    },
+    async materialReceiptUrl(path) {
+      const { data, error } = await supabase.storage.from('material-receipts').createSignedUrl(path, 300);
+      return error ? null : data.signedUrl;
+    },
+    productPhotoUrl(path) {
+      return supabase.storage.from('shop-products').getPublicUrl(path).data.publicUrl;
+    },
+    async registerPushToken(token, platform) {
+      await run(supabase.rpc('register_push_token', { p_token: token, p_platform: platform, p_app: 'customer' }));
+    },
+    async unregisterPushToken(token) {
+      await run(supabase.rpc('unregister_push_token', { p_token: token }));
+    },
+    async approveMaterials(caseId, input) {
+      const r = (await run(
+        supabase.rpc('customer_approve_materials', {
+          p_case_id: caseId,
+          p_shop_id: input?.shopId ?? null,
+          p_fulfilment: input?.fulfilment ?? null,
+          p_expected_paise: input?.expectedPaise ?? null,
+        }),
+      )) as { items: number; total_paise: number };
+      return { items: Number(r.items), totalPaise: Number(r.total_paise) };
+    },
+    async jobBill(caseId) {
+      return mapJobBill((await run(supabase.rpc('job_bill', { p_case_id: caseId }))) as RawJobBill);
+    },
     async decideMaterial(itemId, approve) {
       await run(supabase.rpc('customer_decide_material', { p_item_id: itemId, p_approve: approve }));
     },
@@ -521,5 +593,5 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
 /** Used in release builds without a backend: every call fails clearly. */
 export function createUnconfiguredBookingClient(): BookingClient {
   const fail = () => Promise.reject(new BookingError('not_configured'));
-  return { getHomes: fail, getCatalog: fail, mostBookedServices: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail, nowAvailability: fail, retryNowSearch: fail, moveNowToSlot: fail, addPriority: fail, respondQuote: fail, caseMaterials: fail, materialEstimate: fail, decideMaterial: fail, raiseSos: fail, respondExtension: fail, liveLocation: fail, pinHome: fail, rateJob: fail, reportProblem: fail, attachPhotos: fail, offerToPreferredPro: fail, applianceTypes: fail, applianceCoverage: fail, workshop: fail, respondWorkshop: fail };
+  return { getHomes: fail, getCatalog: fail, mostBookedServices: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail, nowAvailability: fail, slotAvailability: fail, materialOptions: fail, approveMaterials: fail, approveLocalMaterial: fail, flagLocalPurchase: fail, materialReceiptUrl: fail, productPhotoUrl: () => '', registerPushToken: fail, unregisterPushToken: fail, jobBill: fail, retryNowSearch: fail, moveNowToSlot: fail, addPriority: fail, respondQuote: fail, caseMaterials: fail, materialEstimate: fail, decideMaterial: fail, raiseSos: fail, respondExtension: fail, liveLocation: fail, pinHome: fail, rateJob: fail, reportProblem: fail, attachPhotos: fail, offerToPreferredPro: fail, applianceTypes: fail, applianceCoverage: fail, workshop: fail, respondWorkshop: fail };
 }
