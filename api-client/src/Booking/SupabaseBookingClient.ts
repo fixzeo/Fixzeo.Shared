@@ -3,7 +3,7 @@ import type { CaseStatus, CityTier, JobType, Trade } from '@fixzeo/shared';
 
 import { BookingError, createRandomUuid, type ApplianceType, type Booking, type BookingAppliance, type BookingClient, type BookingPayment, type MaterialUnit, type CasePhotoKind, type WarrantyClaim, type CatalogService, type HomeSummary, type ExtensionReason, type JobStatus, type LiveStatus, type MaterialFulfilment, type NowAvailability, type SlotAvailability } from './BookingTypes';
 import { toGeography } from './Geo';
-import { createNotificationApi, mapCaseMaterials, mapJobBill, mapOptionLine, type RawCaseMaterials, type RawJobBill, type RawOptionLine } from './ShopApi';
+import { createNotificationApi, mapCaseMaterials, mapJobBill, mapOptionLine, mapPendingApprovals, type RawCaseMaterials, type RawJobBill, type RawOptionLine } from './ShopApi';
 import { createWorkshopApi } from './WorkshopApi';
 
 export { run as runSupabaseQuery };
@@ -482,6 +482,9 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
       return supabase.storage.from('shop-products').getPublicUrl(path).data.publicUrl;
     },
     ...notificationApi,
+    async pendingApprovals() {
+      return mapPendingApprovals(await run(supabase.rpc('my_pending_approvals')));
+    },
     async registerPushToken(token, platform) {
       await run(supabase.rpc('register_push_token', { p_token: token, p_platform: platform, p_app: 'customer' }));
     },
@@ -595,5 +598,5 @@ export function createSupabaseBookingClient(supabase: SupabaseClient): BookingCl
 /** Used in release builds without a backend: every call fails clearly. */
 export function createUnconfiguredBookingClient(): BookingClient {
   const fail = () => Promise.reject(new BookingError('not_configured'));
-  return { getHomes: fail, getCatalog: fail, mostBookedServices: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail, nowAvailability: fail, slotAvailability: fail, materialOptions: fail, approveMaterials: fail, approveLocalMaterial: fail, flagLocalPurchase: fail, materialReceiptUrl: fail, productPhotoUrl: () => '', registerPushToken: fail, unregisterPushToken: fail, notifications: fail, notificationCounts: fail, markNotificationsRead: fail, onNotification: () => () => undefined, jobBill: fail, retryNowSearch: fail, moveNowToSlot: fail, addPriority: fail, respondQuote: fail, caseMaterials: fail, materialEstimate: fail, decideMaterial: fail, raiseSos: fail, respondExtension: fail, liveLocation: fail, pinHome: fail, rateJob: fail, reportProblem: fail, attachPhotos: fail, offerToPreferredPro: fail, applianceTypes: fail, applianceCoverage: fail, workshop: fail, respondWorkshop: fail };
+  return { getHomes: fail, getCatalog: fail, mostBookedServices: fail, listBookings: fail, getBooking: fail, book: fail, cancel: fail, liveStatus: fail, nowAvailability: fail, slotAvailability: fail, materialOptions: fail, approveMaterials: fail, approveLocalMaterial: fail, flagLocalPurchase: fail, materialReceiptUrl: fail, productPhotoUrl: () => '', registerPushToken: fail, unregisterPushToken: fail, notifications: fail, notificationCounts: fail, markNotificationsRead: fail, onNotification: () => () => undefined, pendingApprovals: fail, jobBill: fail, retryNowSearch: fail, moveNowToSlot: fail, addPriority: fail, respondQuote: fail, caseMaterials: fail, materialEstimate: fail, decideMaterial: fail, raiseSos: fail, respondExtension: fail, liveLocation: fail, pinHome: fail, rateJob: fail, reportProblem: fail, attachPhotos: fail, offerToPreferredPro: fail, applianceTypes: fail, applianceCoverage: fail, workshop: fail, respondWorkshop: fail };
 }

@@ -251,6 +251,7 @@ export function createDevBookingClient({
     notificationCounts: async () => ({ unread: 0, offers: 0, shopOrders: {}, shopRepairs: {} }),
     markNotificationsRead: async () => 0,
     onNotification: () => () => undefined,
+    pendingApprovals: async () => [],
     jobBill: () => Promise.reject(new BookingError('not_configured')),
     // Same rules as respond_quote(): only a waiting quote can be decided.
     async respondQuote(caseId, approve) {
