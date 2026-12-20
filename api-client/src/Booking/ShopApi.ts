@@ -5,6 +5,8 @@ import {
   createRandomUuid,
   type AppNotification,
   type CaseMaterials,
+  type JobBill,
+  type MaterialFulfilment,
   type NotificationCounts,
   type ShopRepair,
   type ShopLedger,
@@ -101,6 +103,36 @@ interface RawShopOption {
   covered: number;
   total_paise: number;
   lines: { part_id: string; qty: number; price_paise: number | null; available_qty: number; enough: boolean }[];
+  distance_pro_m?: number | null;
+  recommended?: boolean;
+  fulfilment_options?: MaterialFulfilment[];
+}
+
+export interface RawJobBill {
+  status: JobBill['status'];
+  method: JobBill['method'];
+  labour_paise: number;
+  parts_paise: number;
+  priority_paise: number;
+  materials_paise: number;
+  total_paise: number;
+  open_materials: number;
+  pro_paise: number | null;
+}
+
+/** The bill of a booking, as the customer and the expert both see it. */
+export function mapJobBill(r: RawJobBill): JobBill {
+  return {
+    status: r.status,
+    method: r.method,
+    labourPaise: Number(r.labour_paise),
+    partsPaise: Number(r.parts_paise),
+    priorityPaise: Number(r.priority_paise),
+    materialsPaise: Number(r.materials_paise),
+    totalPaise: Number(r.total_paise),
+    openMaterials: Number(r.open_materials),
+    proPaise: r.pro_paise == null ? null : Number(r.pro_paise),
+  };
 }
 
 export interface RawMaterialItem {
@@ -134,6 +166,14 @@ export interface RawMaterialItem {
   respond_by?: string | null;
   shop_declined?: boolean;
   excluded_shop_ids?: string[] | null;
+  proposal_pending?: boolean;
+  proposed_shop_id?: string | null;
+  proposed_shop_name?: string | null;
+  proposed_unit_price_paise?: number | null;
+  proposed_total_paise?: number | null;
+  proposed_fulfilment?: MaterialFulfilment | null;
+  proposed_shop_delivers?: boolean | null;
+  fulfilment?: MaterialFulfilment | null;
 }
 
 export interface RawCaseMaterials {
@@ -185,6 +225,14 @@ export function mapCaseMaterials(raw: RawCaseMaterials | null): CaseMaterials | 
       respondBy: i.respond_by ?? null,
       shopDeclined: i.shop_declined ?? false,
       excludedShopIds: i.excluded_shop_ids ?? [],
+      proposalPending: i.proposal_pending ?? false,
+      proposedShopId: i.proposed_shop_id ?? null,
+      proposedShopName: i.proposed_shop_name ?? null,
+      proposedUnitPricePaise: i.proposed_unit_price_paise ?? null,
+      proposedTotalPaise: i.proposed_total_paise == null ? null : Number(i.proposed_total_paise),
+      proposedFulfilment: i.proposed_fulfilment ?? null,
+      proposedShopDelivers: i.proposed_shop_delivers ?? false,
+      fulfilment: i.fulfilment ?? null,
     })),
   };
 }
@@ -224,6 +272,8 @@ interface RawShopOrder {
   reserve_until: string | null;
   pro_name: string;
   own_shop?: boolean;
+  fulfilment?: MaterialFulfilment;
+  delivery_area?: string | null;
   items: {
     id: string;
     name_en: string;
@@ -445,6 +495,7 @@ export function createShopApi(
           p_sort: query.sort ?? 'nearest',
           p_limit: query.limit ?? 10,
           p_include_closed: query.includeClosed ?? false,
+          p_case_id: query.caseId ?? null,
         }),
       )) as RawShopOption[] | null;
       return (raw ?? []).map<MaterialShopOption>((o) => ({
@@ -469,6 +520,9 @@ export function createShopApi(
           availableQty: l.available_qty,
           enough: l.enough,
         })),
+        distanceProM: o.distance_pro_m ?? null,
+        recommended: o.recommended ?? false,
+        fulfilmentOptions: o.fulfilment_options ?? (o.delivers ? ['pickup', 'delivery'] : ['pickup']),
       }));
     },
     async requestMaterials(jobId, items, origin) {
@@ -484,6 +538,19 @@ export function createShopApi(
       return (await run(
         supabase.rpc('pro_choose_shop', { p_request_id: requestId, p_shop_id: shopId, p_item_ids: itemIds ?? null }),
       )) as string;
+    },
+    async proposeMaterialShop(requestId, shopId, itemIds, fulfilment) {
+      await run(
+        supabase.rpc('pro_propose_shop', {
+          p_request_id: requestId,
+          p_shop_id: shopId,
+          p_item_ids: itemIds ?? null,
+          p_fulfilment: fulfilment ?? 'pickup',
+        }),
+      );
+    },
+    async jobBill(caseId) {
+      return mapJobBill((await run(supabase.rpc('job_bill', { p_case_id: caseId }))) as RawJobBill);
     },
     async reportMaterialUse(itemId, consumed) {
       await run(supabase.rpc('pro_report_use', { p_item_id: itemId, p_consumed: consumed }));
@@ -630,6 +697,8 @@ export function createShopApi(
         reserveUntil: o.reserve_until,
         proName: o.pro_name,
         ownShop: o.own_shop ?? false,
+        fulfilment: o.fulfilment ?? 'pickup',
+        deliveryArea: o.delivery_area ?? null,
         items: o.items.map((i) => ({
           id: i.id,
           nameEn: i.name_en,

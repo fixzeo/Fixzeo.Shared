@@ -320,6 +320,9 @@ export type BookingErrorCode =
   | 'invalid_qty'
   | 'out_of_stock'
   | 'approval_needed'
+  | 'price_changed'
+  | 'duplicate_part'
+  | 'slot_full'
   | 'count_mismatch'
   | 'shop_not_ok'
   | 'value_too_high'
@@ -411,6 +414,9 @@ const SERVER_CODES: readonly BookingErrorCode[] = [
   'invalid_qty',
   'out_of_stock',
   'approval_needed',
+  'price_changed',
+  'duplicate_part',
+  'slot_full',
   'count_mismatch',
   'shop_not_ok',
   'value_too_high',
@@ -460,6 +466,8 @@ export interface BookingClient {
   mostBookedServices(): Promise<string[]>;
   /** Can an expert come now to this home? (Instant Quick Fix only.) */
   nowAvailability(homeId: string, trade: Trade): Promise<NowAvailability>;
+  /** The slots a Direct Service can be booked for (today only), each marked available only where experts really cover it. */
+  slotAvailability(homeId: string, trade: Trade): Promise<SlotAvailability[]>;
   /** After the search ran out: look again. Fails with no_expert_nearby when nobody is free. */
   retryNowSearch(caseId: string): Promise<void>;
   /** After the search ran out (or while it runs): book the same job for a time slot instead. */
@@ -478,6 +486,15 @@ export interface BookingClient {
   materialEstimate(homeId: string, items: { serviceId: string; quantity: number }[]): Promise<MaterialEstimate>;
   /** Approve or decline a material that waits for the customer (an extra, or a price above what he approved). */
   decideMaterial(itemId: string, approve: boolean): Promise<void>;
+  /** Direct Service: eligible shops around the home for the materials waiting for approval, with the recommendation. */
+  materialOptions(caseId: string): Promise<CustomerShopOption[]>;
+  /**
+   * Direct Service: approve what the expert proposed (optionally another shop, or delivery). Only now is the order
+   * sent to the shop. `expectedPaise` is the total the customer saw: if the price moved the call fails with price_changed.
+   */
+  approveMaterials(caseId: string, input?: { shopId?: string; fulfilment?: MaterialFulfilment; expectedPaise?: number }): Promise<{ items: number; totalPaise: number }>;
+  /** The bill of a booking: due now or paid, split into labour, parts, priority and materials. */
+  jobBill(caseId: string): Promise<JobBill>;
   /** Ask the Fixzeo safety team for help on a live job. Returns the SOS id; pressing again soon returns the same one. */
   raiseSos(jobId: string, where: DeviceLocation | null): Promise<string>;
   /** Approve or decline the expert's request for another day. */
@@ -551,6 +568,35 @@ export interface LiveStatus {
 
 /** Whether "now" can work for a home and trade, checked before booking. */
 export type NowAvailability = 'available' | 'closed' | 'no_service_area' | 'no_expert_nearby';
+
+/** One bookable Direct Service slot. */
+export interface SlotAvailability {
+  /** ISO start time. */
+  start: string;
+  /** Local (India) date, yyyy-mm-dd. */
+  date: string;
+  hour: number;
+  /** False when no expert could realistically take it. */
+  available: boolean;
+}
+
+export type MaterialFulfilment = 'pickup' | 'delivery';
+
+/** What the customer owes (or paid) for a booking. Same numbers the expert is asked to collect. */
+export interface JobBill {
+  status: 'due' | 'paid';
+  method: 'cash' | 'online' | null;
+  labourPaise: number;
+  partsPaise: number;
+  priorityPaise: number;
+  /** Used shop materials only. */
+  materialsPaise: number;
+  totalPaise: number;
+  /** Materials still with the expert or on their way back: the bill is not final while this is above zero. */
+  openMaterials: number;
+  /** Only for the expert on the job. */
+  proPaise: number | null;
+}
 
 export type ExtensionReason = 'more_work_found' | 'waiting_for_material' | 'bigger_than_quoted' | 'drying_time' | 'other';
 
@@ -835,6 +881,8 @@ export interface EarningLine {
   totalPaise: number;
   proPaise: number;
   partsPaise: number;
+  /** Shop materials used on the job: billed to the customer, paid to the shop, not part of the expert's share. */
+  materialsPaise: number;
   at: string;
 }
 
@@ -1102,6 +1150,26 @@ export interface MaterialShopOption {
   /** Price of the lines the shop can fully supply. */
   totalPaise: number;
   lines: { partId: string; qty: number; pricePaise: number | null; availableQty: number; enough: boolean }[];
+  /** With a case: how far the shop is from the expert's position (a convenience, the distance above is from the customer's home). */
+  distanceProM: number | null;
+  /** The best mix of price, distance and stock. Never just the cheapest. */
+  recommended: boolean;
+  fulfilmentOptions: MaterialFulfilment[];
+}
+
+/** A shop option as the customer sees it: no phone, no street address. */
+export interface CustomerShopOption {
+  shopId: string;
+  name: string;
+  pincode: string;
+  distanceM: number;
+  openNow: boolean | null;
+  closesAt: string | null;
+  allCovered: boolean;
+  totalPaise: number;
+  lines: { partId: string; qty: number; pricePaise: number | null; availableQty: number; enough: boolean }[];
+  recommended: boolean;
+  fulfilmentOptions: MaterialFulfilment[];
 }
 
 export interface ShopsForMaterialsQuery {
@@ -1109,8 +1177,10 @@ export interface ShopsForMaterialsQuery {
   lng: number;
   items: MaterialNeed[];
   pincode?: string;
-  /** 'nearest' (default) or 'cheapest': the lowest total first among shops that cover the same parts. */
-  sort?: 'nearest' | 'cheapest';
+  /** 'nearest' (default), 'cheapest' (lowest total first among shops that cover the same parts) or 'best' (price + distance). */
+  sort?: 'nearest' | 'cheapest' | 'best';
+  /** The booking the materials are for: shops are then found around the CUSTOMER's address. */
+  caseId?: string;
   limit?: number;
   /** Closed shops are left out unless this is set; then they come last. */
   includeClosed?: boolean;
@@ -1171,6 +1241,16 @@ export interface MaterialItem {
   shopDeclined: boolean;
   /** Shops that may not be offered this item again. Expert and staff only. */
   excludedShopIds: string[];
+  /** Direct Service: the expert proposed a shop and the customer has not approved yet. Nothing is ordered until he does. */
+  proposalPending: boolean;
+  proposedShopId: string | null;
+  proposedShopName: string | null;
+  proposedUnitPricePaise: number | null;
+  proposedTotalPaise: number | null;
+  proposedFulfilment: MaterialFulfilment | null;
+  proposedShopDelivers: boolean;
+  /** Pickup by the expert or delivery by the shop, once the order exists. */
+  fulfilment: MaterialFulfilment | null;
 }
 
 export interface CaseMaterials {
@@ -1271,6 +1351,10 @@ export interface ShopOrder {
   proName: string;
   /** The expert on the order belongs to this shop. */
   ownShop: boolean;
+  /** The expert collects it, or the shop delivers it. */
+  fulfilment: MaterialFulfilment;
+  /** For a delivery: landmark and pincode only. */
+  deliveryArea: string | null;
   items: ShopOrderItem[];
 }
 
@@ -1334,8 +1418,15 @@ export interface ShopClient {
   // Expert: the materials of a booking
   /** Ask for materials on an active job. Returns the request id (one per booking). */
   requestMaterials(jobId: string, items: MaterialNeed[], origin?: 'service' | 'quote'): Promise<string>;
-  /** Send the waiting items (or the chosen ones) to one shop. Returns the order id. */
+  /** Send the waiting items (or the chosen ones) to one shop. Returns the order id. Inspection jobs only. */
   chooseMaterialShop(requestId: string, shopId: string, itemIds?: string[]): Promise<string>;
+  /**
+   * Direct Service: propose a shop for the waiting items. The customer approves material, shop, price and pickup or
+   * delivery; only then does the order reach the shop and stock get reserved.
+   */
+  proposeMaterialShop(requestId: string, shopId: string, itemIds?: string[], fulfilment?: MaterialFulfilment): Promise<void>;
+  /** The bill the Collect card shows: the same amount collectCash records. Takes the booking's id or the job's id. */
+  jobBill(caseOrJobId: string): Promise<JobBill>;
   /** Say how much you have used so far (it can only go up). */
   reportMaterialUse(itemId: string, consumed: number): Promise<void>;
   /** Bring back everything not used. */
