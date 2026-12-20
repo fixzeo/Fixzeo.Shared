@@ -1619,6 +1619,8 @@ export interface ShopClient {
   requestMoreMaterial(itemId: string, qty: number): Promise<string>;
   /** Nobody can supply a material the customer accepts: staff take it from here. Charges nobody. Returns the block id. */
   reportNoMaterialOption(jobId: string, reason: string): Promise<string>;
+  /** After checking with a registered shop whose product the expert still had to verify: it cannot supply a suitable one. Leaves that shop out; may open the local fallback. */
+  reportShopCannotSupply(itemId: string, shopId: string, reason: string): Promise<{ localAllowed: boolean }>;
   /** No registered shop can supply the line: propose buying it at a local shop. Nothing is bought before the customer approves. */
   proposeLocalMaterial(itemId: string, input: LocalMaterialInput): Promise<void>;
   /** After buying: attach the receipt photo and what it says was paid. The material can then be used and is billed. */

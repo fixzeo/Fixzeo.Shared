@@ -731,6 +731,10 @@ export function createShopApi(
     async reportNoMaterialOption(jobId, reason) {
       return (await run(supabase.rpc('pro_no_material_option', { p_job_id: jobId, p_reason: reason }))) as string;
     },
+    async reportShopCannotSupply(itemId, shopId, reason) {
+      const r = (await run(supabase.rpc('pro_shop_cannot_supply', { p_item_id: itemId, p_shop_id: shopId, p_reason: reason }))) as { local_allowed?: boolean };
+      return { localAllowed: r?.local_allowed === true };
+    },
     async proposeLocalMaterial(itemId, input: LocalMaterialInput) {
       await run(
         supabase.rpc('pro_propose_local', {
