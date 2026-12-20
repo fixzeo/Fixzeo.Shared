@@ -1220,6 +1220,10 @@ export const englishStrings = {
     title: "Notifications",
     empty: "Nothing here yet.",
     markAll: "Mark all as read",
+    approvalBanner_one: "{{count}} booking needs your approval",
+    approvalBanner_other: "{{count}} bookings need your approval",
+    approvalBannerAction: "Review",
+    bookingBanner: "Your expert is waiting for your approval below",
     jobOffer: "New booking offer nearby",
     materialOrder: "{{shop}} has a material request waiting",
     materialApproval: {

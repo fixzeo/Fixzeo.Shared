@@ -246,6 +246,11 @@ export function createDevBookingClient({
     productPhotoUrl: () => '',
     registerPushToken: async () => undefined,
     unregisterPushToken: async () => undefined,
+    // The in-memory client has no server to raise alerts, so the inbox is always empty.
+    notifications: async () => [],
+    notificationCounts: async () => ({ unread: 0, offers: 0, shopOrders: {}, shopRepairs: {} }),
+    markNotificationsRead: async () => 0,
+    onNotification: () => () => undefined,
     jobBill: () => Promise.reject(new BookingError('not_configured')),
     // Same rules as respond_quote(): only a waiting quote can be decided.
     async respondQuote(caseId, approve) {
